@@ -154,7 +154,8 @@ function crearEntorno(opciones = {}) {
     getId: () => 'HOJA-SIMULADA',
     toast() {},
   };
-  const props = Object.assign({ TOKEN_APP: 'CODIGO-PRUEBA' }, opciones.props || {});
+  const props = Object.assign({ TOKEN_APP: 'CODIGO-PRUEBA', CARPETA_FOTOS: 'CARPETA-PRUEBA' }, opciones.props || {});
+  const archivos = []; // archivos creados en Drive (carpeta simulada)
   const cache = {};
   const disparadores = [];
   let correo = opciones.correo || '';
@@ -184,6 +185,21 @@ function crearEntorno(opciones = {}) {
       formatDate: (d, _tz, f) => f.replace('yyyy', d.getFullYear()).replace('MM', pad(d.getMonth() + 1)).replace('dd', pad(d.getDate()))
         .replace('HH', pad(d.getHours())).replace('mm', pad(d.getMinutes())).replace('ss', pad(d.getSeconds())),
       getUuid: () => require('crypto').randomUUID(),
+      base64Decode: b => Array.from(Buffer.from(b, 'base64')),
+      newBlob: (bytes, tipo, nombre) => ({ bytes, tipo, nombre }),
+    },
+    // Drive simulado: una sola carpeta, CARPETA-PRUEBA. Otra ID falla como en Apps Script.
+    DriveApp: {
+      getFolderById: id => {
+        if (id !== 'CARPETA-PRUEBA') throw new Error('No se encontró el elemento con el ID especificado.');
+        return {
+          getName: () => 'Retornos',
+          createFile: blob => {
+            const n = archivos.push(blob);
+            return { getName: () => blob.nombre, getId: () => 'ARCHIVO-' + n, getUrl: () => 'https://drive.example/archivo/' + n };
+          },
+        };
+      },
     },
     Session: { getActiveUser: () => ({ getEmail: () => correo }) },
     ContentService: { MimeType: { JSON: 'application/json' }, createTextOutput: t => ({ texto: t, setMimeType() { return this; } }) },
@@ -207,7 +223,7 @@ function crearEntorno(opciones = {}) {
     .map(f => fs.readFileSync(f, 'utf8')).join('\n;\n');
   vm.runInContext(codigo, ctx, { filename: 'apps-script' });
   return {
-    ctx, hojas, props, libro, cache, disparadores,
+    ctx, hojas, props, libro, cache, disparadores, archivos,
     usarCorreo(c) { correo = c; },
     get bloqueos() { return bloqueos; },
     // Llama a la API como lo hace la pantalla publicada en GitHub Pages.

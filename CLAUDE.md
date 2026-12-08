@@ -16,7 +16,7 @@ El detalle, el estado y los criterios de cada bloque están en `docs/BLOQUES.md`
 
 - `apps-script/Código.gs`: identificación de paquetería, duplicados, IDs, bitácora, modelo ML. Aquí está `COL` (columnas de Registro).
 - `apps-script/App.gs`: acceso, `doPost`, escaneo, correcciones, racks y bolsas.
-- `apps-script/Entregas.gs`: abrir, contar, cerrar y reabrir entregas (estado en Propiedades del script; sin pestaña propia).
+- `apps-script/Entregas.gs`: abrir, contar, cerrar y reabrir entregas (estado en Propiedades del script; sin pestaña propia), y la foto de los paquetes al cerrar (Drive; carpeta en `CARPETA_FOTOS`).
 - `apps-script/Index.html`: toda la pantalla (HTML, CSS y JS, sin compilar).
 - `index.html` (raíz): copia para GitHub Pages. No se edita; se genera con `npm run pagina`.
 - `tests/hoja-simulada.js`: imita Google Sheets en memoria para correr el código real.
@@ -39,7 +39,7 @@ El detalle, el estado y los criterios de cada bloque están en `docs/BLOQUES.md`
 - Texto escrito por personas pasa por `textoSeguro` antes de ir a la hoja y por `esc`/`escJs` antes de ir a la pantalla.
 - Una función nueva que llame la pantalla debe agregarse a `API_PERMITIDAS` en `App.gs`.
 - El valor guardado es `Cliente / RMA`; en pantalla se muestra "Cliente". No renombrar: lo usan reglas y pestañas.
-- El repositorio es público: no subir el código de acceso, la URL `/exec`, guías reales ni nombres de clientes.
+- El repositorio es público: no subir el código de acceso, la URL `/exec`, el ID de la carpeta de fotos, guías reales ni nombres de clientes.
 
 ## Publicar
 

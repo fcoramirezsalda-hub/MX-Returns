@@ -9,6 +9,8 @@ const { GUIAS } = require('./hoja-simulada');
 
 let navegador, contexto, pagina, entorno, servidor, url;
 const espera = ms => new Promise(r => setTimeout(r, ms));
+// PNG de 1×1 para simular la foto.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const registro = () => entorno.hojas.Registro.datos.slice(1).filter(f => f && f[1]);
 const filaDeGuia = g => registro().find(f => String(f[1]) === g);
 const entrega = id => JSON.parse(entorno.props['ENTREGA_' + id] || 'null');
@@ -176,6 +178,19 @@ test('paso 4: cerrar no pide ningún total, cierra con el conteo del sistema; pa
   assert.equal(entrega(id).estado, 'Cerrada');
   assert.ok(entorno.hojas['Bitácora'].datos.some(r => r && r[1] === id && r[7].startsWith('Total ' + escaneados)));
   assert.match(await pagina.textContent('#resumenFin'), new RegExp(`Total\\s*${escaneados}`));
+  // Paso final de una entrega de paquetería: la foto de los paquetes.
+  assert.ok(await pagina.isVisible('#fotoBox'));
+  assert.equal(await pagina.isDisabled('#nuevoBtn'), true, 'sin foto no se empieza otro escaneo');
+  const antes = entorno.archivos.length;
+  await pagina.setInputFiles('#fotoInput', { name: 'paquetes.png', mimeType: 'image/png', buffer: PNG });
+  await pagina.waitForFunction(() => S.foto && S.foto.estado === 'lista');
+  assert.equal(entorno.archivos.length, antes + 1);
+  const archivo = entorno.archivos[entorno.archivos.length - 1];
+  assert.match(archivo.nombre, new RegExp(`^\\d{4}-\\d{2}-\\d{2} \\d{2}-\\d{2} DHL ${id}\\.jpg$`));
+  assert.equal(archivo.tipo, 'image/jpeg', 'se reduce y se manda como JPG');
+  assert.ok(entorno.hojas['Bitácora'].datos.some(r => r && r[1] === id && r[3] === 'Foto' && r[7] === archivo.nombre));
+  assert.match(await pagina.textContent('#fotoEstado'), /Foto guardada/);
+  assert.equal(await pagina.isDisabled('#nuevoBtn'), false);
   await pagina.click('text=Nuevo escaneo');
   assert.ok(await pagina.isVisible('#paqs'));
 });
@@ -195,12 +210,33 @@ test('Cliente: nombre opcional', async () => {
   await pagina.click('text=Nuevo escaneo');
 });
 
-test('al recargar la página se retoma la entrega abierta', async () => {
+test('al recargar se retoma la entrega abierta, y después del cierre se vuelve a pedir la foto', async () => {
   const id = await abrir('UPS');
   await pagina.reload();
   await pagina.waitForFunction(() => S.paso === 'escaneo');
   assert.equal(await pagina.evaluate(() => S.entrega.id), id);
   await cerrar();
+  await pagina.reload();
+  await pagina.waitForFunction(() => S.paso === 'fin');
+  assert.ok(await pagina.isVisible('#fotoBox'), 'la foto sigue pendiente después de recargar');
+  // Sin cámara: continuar sin foto queda en Bitácora.
+  await pagina.click('text=Continuar sin foto');
+  await pagina.fill('#motivoSinFoto', 'Cámara dañada');
+  await pagina.click('text=Sí, continuar sin foto');
+  await pagina.waitForFunction(() => S.foto && S.foto.estado === 'omitida');
+  assert.ok(entorno.hojas['Bitácora'].datos.some(r => r && r[1] === id && r[5] === 'Sin foto' && r[7] === 'Cámara dañada'));
+  await pagina.click('text=Nuevo escaneo');
+  await pagina.reload();
+  await pagina.waitForFunction(() => S.paso === 'entrega');
+});
+
+test('una entrega de Cliente no pide foto', async () => {
+  await pagina.click('#paqs button:text-is("Cliente")');
+  await pagina.click('#clienteBox >> text=Empezar');
+  await pagina.waitForFunction(() => S.paso === 'escaneo');
+  await cerrar();
+  assert.equal(await pagina.isVisible('#fotoBox'), false);
+  assert.equal(await pagina.isDisabled('#nuevoBtn'), false);
   await pagina.click('text=Nuevo escaneo');
 });
 

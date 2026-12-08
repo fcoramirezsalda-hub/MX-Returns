@@ -111,3 +111,21 @@ Decisión de Francisco (08/12/2026): **por ahora no hay organización por rack n
 - [ ] Fase 1 servidor: `appInicio` sin racks ni bolsas; `appEscanear` con menos escrituras y lecturas; el modelo ML solo se reconstruye en segundo plano; pruebas que cuentan llamadas a la hoja.
 - [ ] Fase 1 pantalla: abrir al instante con la configuración guardada; llamadas de inicio en paralelo; el paso 3 se muestra sin esperar el ID de la entrega.
 - [ ] Fase 2 (si la medición lo pide): varias lecturas en una petición; revisar fórmulas de las pestañas por paquetería.
+
+## Bloque 6. Foto de los paquetes al cerrar una entrega de paquetería
+
+**Estado:** Hecho en el repositorio (08/12/2026). Falta publicarlo y autorizar Drive (ver `README.md`).
+
+Pedido de Francisco: al cerrar una entrega de una paquetería, tomar una foto de los paquetes recibidos y guardarla en la carpeta "Retornos" de Drive, con la fecha y la paquetería en el nombre. Puede tardar un poco más: es el último paso antes de un nuevo escaneo.
+
+- [x] Paso 5 de una entrega de paquetería: "📸 Tomar foto". "Nuevo escaneo" se activa cuando la foto se guardó. Las entregas de Cliente no piden foto.
+- [x] La foto se reduce en el teléfono (lado mayor 1600 px, JPG) antes de subir.
+- [x] Nombre del archivo: `2026-12-08 14-32 DHL E-000012.jpg` (fecha y hora de México, paquetería e ID de la entrega para no repetir nombres).
+- [x] El ID de la carpeta va en Propiedades del script (`CARPETA_FOTOS`), **no en el código**: el repositorio es público y las fotos muestran guías reales. Se guarda en Configuración del proyecto y se ejecuta `configurarFotos()` desde el editor (solo editor): revisa la carpeta y pide el permiso de Drive.
+- [x] Cada envío lleva un `rid`: un reintento no sube la foto dos veces. La subida a Drive se hace fuera del bloqueo para no detener los escaneos de otros teléfonos.
+- [x] La foto queda en Bitácora (campo "Foto", con el enlace y el nombre del archivo).
+- [x] Si falla la subida: "Reintentar" (misma foto) o "Tomar otra foto". Si no se puede tomar: "Continuar sin foto" con motivo opcional, anotado en Bitácora.
+- [x] Si se recarga la página antes de la foto, la app vuelve al paso 5 de esa entrega.
+- [x] Pruebas: 4 del servidor y 2 de pantalla (subida, nombre, reintento sin duplicar, datos inválidos, sin carpeta, sin foto, Cliente sin foto, foto pendiente al recargar).
+
+Aviso: la carpeta "Retornos" está compartida como "cualquier persona con el enlace". Las fotos mostrarán guías y direcciones: conviene cambiarla a acceso restringido.

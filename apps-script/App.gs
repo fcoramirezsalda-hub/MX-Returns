@@ -28,7 +28,8 @@ function doGet(e){
 // API para la página publicada fuera de Apps Script (GitHub Pages), donde sí hay cámara en vivo.
 // Recibe {k, fn, args} como texto JSON y responde {ok, r} o {ok:false, error}.
 const API_PERMITIDAS=['appInicio','appResumen','appEscanear','appActualizar','appPendientes','appReportarDuplicado','appDescartarDuplicado','appCerrarBolsa','appSinRack',
- 'appAbrirEntrega','appEntrega','appEntregasAbiertas','appCerrarEntrega','appReabrirEntrega'];
+ 'appAbrirEntrega','appEntrega','appEntregasAbiertas','appCerrarEntrega','appReabrirEntrega',
+ 'appFotoEntrega','appSinFotoEntrega'];
 function doPost(e){
  const json=o=>ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
  let pedido;

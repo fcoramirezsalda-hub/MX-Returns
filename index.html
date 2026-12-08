@@ -76,6 +76,8 @@ main{padding:10px 12px 90px}
 #pend .it.ok{border-left-color:var(--ok)}#pend .it.warn{border-left-color:var(--warn)}
 .tot{width:100%;border-collapse:collapse;font-size:17px}.tot td{padding:8px 4px;border-bottom:1px solid var(--line)}.tot td:last-child{text-align:right;font-weight:bold}
 .tot .fuerte td{font-size:19px}.tot .malo td{color:var(--err)}
+#fotoVista{width:100%;max-height:45vh;object-fit:contain;border-radius:8px;margin:8px 0;background:#000}
+.btn:disabled{opacity:.45}
 </style>
 </head>
 <body>
@@ -113,7 +115,14 @@ main{padding:10px 12px 90px}
  <!-- Paso 5: resumen -->
  <section id="paso_fin" class="hide">
   <section class="card" id="resumenFin"></section>
-  <button class="btn ancho grande" onclick="nuevoEscaneo()">Nuevo escaneo</button>
+  <section class="card hide" id="fotoBox">
+   <p class="lbl">Foto de los paquetes recibidos</p>
+   <div id="fotoEstado" class="meta"></div>
+   <img id="fotoVista" class="hide" alt="Foto de los paquetes">
+   <div id="fotoAcciones"></div>
+   <input type="file" id="fotoInput" accept="image/*" capture="environment" style="display:none" onchange="tomarFoto(this)">
+  </section>
+  <button class="btn ancho grande" id="nuevoBtn" onclick="nuevoEscaneo()">Nuevo escaneo</button>
  </section>
 </main>
 <div id="cola"><span id="estadoCola">Listo</span><span id="conteo">0 escaneos</span></div>
@@ -217,7 +226,12 @@ function setOp(o){const antes=S.operador;S.operador=o;localSet('op',o);cerrarMod
 function irA(p){S.paso=p;['entrega','escaneo','fin'].forEach(x=>$('paso_'+x).classList.toggle('hide',x!==p));
  if(p==='entrega')pintarEntrega();if(p==='escaneo')pintarEscaneo();if(p==='fin')pintarFin();pintarConteo();foco();}
 // Al abrir la página se retoma la entrega abierta de este teléfono, si sigue abierta.
-function retomar(){const id=localGet('entrega');if(!id){irA('entrega');return;}
+function retomar(){
+ // Una entrega de paquetería cerrada sin foto: al recargar se vuelve al paso 5 para tomarla.
+ const fp=localGet('fotoPendiente');
+ if(fp){run('appEntrega',fp).then(e=>{if(e.ok&&e.estado==='Cerrada'&&!e.fotos&&!e.sinFoto){S.entrega=e;S.conteo=e.conteo;S.cierre={conteo:e.conteo};S.foto={estado:'pendiente'};irA('fin');}
+   else{localSet('fotoPendiente','');retomar();}}).catch(()=>irA('entrega'));return;}
+ const id=localGet('entrega');if(!id){irA('entrega');return;}
  run('appEntrega',id).then(e=>{if(e.ok&&e.estado==='Abierta')ponerEntrega(e);else{localSet('entrega','');irA('entrega');}})
   .catch(()=>irA('entrega'));}
 
@@ -430,7 +444,8 @@ function cerrarEntrega(){
  if(cerrando)return;cerrando=true;const b=$('btnCerrar');if(b){b.disabled=true;b.textContent='Cerrando…';}
  run('appCerrarEntrega',S.entrega.id,null,n,S.operador).then(r=>{
   if(r.conteo)S.conteo=r.conteo;
-  if(r.ok){cerrarModal();S.cierre=r;localSet('entrega','');aviso('ok');irA('fin');return;}
+  if(r.ok){cerrarModal();S.cierre=r;localSet('entrega','');S.foto={estado:requiereFoto(S.entrega)&&!r.fotos?'pendiente':'no'};
+   if(S.foto.estado==='pendiente')localSet('fotoPendiente',S.entrega.id);aviso('ok');irA('fin');return;}
   cerrarModal();toast(r.error||'No se cerró','err');
  }).catch(e=>{cerrarModal();toast('No se cerró: '+e.message,'err');}).finally(()=>{cerrando=false;});
 }
@@ -440,9 +455,59 @@ function pintarFin(){const r=S.cierre,e=S.entrega;if(!r||!e)return;const c=r.con
  $('resumenFin').innerHTML=`<h3 style="margin:0 0 8px">${esc(e.id)} cerrada</h3><p class="meta">${esc(nombrePaq(e.paqueteria))}${e.entrego?' · '+esc(e.entrego):''}</p>
   <table class="tot">${S.cfg.destinatarios.map(d=>`<tr><td>${esc(d)}</td><td>${c[d]||0}</td></tr>`).join('')}
   ${c.sinDestinatario?`<tr><td>Sin destinatario</td><td>${c.sinDestinatario}</td></tr>`:''}
-  <tr class="fuerte"><td>Total</td><td>${c.total||0}</td></tr></table>`;}
-function nuevoEscaneo(){S.entrega=null;S.conteo=null;S.cierre=null;S.items=[];S.actual=null;S.vistos={};S.elegidas={};
+  <tr class="fuerte"><td>Total</td><td>${c.total||0}</td></tr></table>`;pintarFoto();}
+function nuevoEscaneo(){
+ if(!puedeSeguir()){toast('Falta la foto de los paquetes','warn');return;}
+ localSet('fotoPendiente','');S.foto=null;
+ S.entrega=null;S.conteo=null;S.cierre=null;S.items=[];S.actual=null;S.vistos={};S.elegidas={};
  pintarLista();pintarActual();irA('entrega');}
+
+// ---- Foto de los paquetes recibidos (entregas de paquetería) ----
+// Es el último paso antes de un nuevo escaneo. Se reduce en el teléfono (lado mayor FOTO_LADO px, JPG) para subir rápido.
+// S.foto.estado: no (no aplica) · pendiente · subiendo · lista · error · omitida
+const FOTO_LADO=1600;
+function requiereFoto(e){return !!e&&e.paqueteria!=='Cliente / RMA';}
+function puedeSeguir(){const f=S.foto;return !f||['no','lista','omitida'].includes(f.estado);}
+function pintarFoto(){
+ const f=S.foto||{estado:'no'},box=$('fotoBox');box.classList.toggle('hide',f.estado==='no');$('nuevoBtn').disabled=!puedeSeguir();
+ if(f.estado==='no')return;
+ const vista=$('fotoVista');vista.classList.toggle('hide',!f.vista);if(f.vista)vista.src=f.vista;
+ const txt={pendiente:'Toma una foto de todos los paquetes de esta entrega.',subiendo:'Subiendo foto… puede tardar unos segundos.',
+  lista:'✓ Foto guardada: '+(f.nombre||''),error:'No se guardó la foto: '+(f.error||''),omitida:'Entrega cerrada sin foto (anotado en Bitácora).'}[f.estado];
+ $('fotoEstado').textContent=txt;$('fotoEstado').style.color=f.estado==='error'?'var(--err)':f.estado==='lista'?'var(--ok)':'';
+ $('fotoAcciones').innerHTML=f.estado==='pendiente'?`<button class="btn ancho grande" onclick="$('fotoInput').click()">📸 Tomar foto</button>
+   <button class="btn gray ancho" style="margin-top:6px" onclick="pedirSinFoto()">Continuar sin foto</button>`
+  :f.estado==='error'?`<button class="btn ancho grande" onclick="enviarFoto()">Reintentar</button>
+   <button class="btn gray ancho" style="margin-top:6px" onclick="$('fotoInput').click()">Tomar otra foto</button>`
+  :f.estado==='subiendo'?`<button class="btn ancho grande" disabled>Subiendo…</button>`:'';
+}
+function reducirFoto(file){return new Promise((ok,ko)=>{const url=URL.createObjectURL(file),img=new Image();
+ img.onload=()=>{const k=Math.min(1,FOTO_LADO/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
+  c.width=Math.max(1,Math.round(img.naturalWidth*k));c.height=Math.max(1,Math.round(img.naturalHeight*k));
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',0.75));};
+ img.onerror=()=>{URL.revokeObjectURL(url);ko(new Error('No se pudo abrir la foto'));};img.src=url;});}
+async function tomarFoto(input){
+ const file=input.files&&input.files[0];input.value='';if(!file||!S.entrega)return;
+ try{const vista=await reducirFoto(file);S.foto={estado:'subiendo',rid:nuevoRid(),vista};enviarFoto();}
+ catch(e){S.foto={estado:'error',error:e.message};pintarFoto();}
+}
+// Reintentar manda la misma foto con el mismo rid: el servidor no la guarda dos veces.
+function enviarFoto(){
+ const f=S.foto;if(!f||!f.vista){S.foto={estado:'pendiente'};pintarFoto();return;}
+ f.estado='subiendo';pintarFoto();
+ run('appFotoEntrega',S.entrega.id,f.vista.split(',')[1],'image/jpeg',f.rid,S.operador).then(r=>{
+  if(!r.ok){f.estado='error';f.error=r.error;aviso('err');}
+  else{f.estado='lista';f.nombre=r.nombre;localSet('fotoPendiente','');aviso('ok');}
+  pintarFoto();
+ }).catch(e=>{f.estado='error';f.error=e.message;aviso('err');pintarFoto();});
+}
+function pedirSinFoto(){
+ modal(`<h3>¿Continuar sin foto?</h3><p class="meta">Queda anotado en Bitácora.</p><textarea id="motivoSinFoto" rows="2" placeholder="Motivo (opcional), ej. cámara dañada"></textarea>
+  <div class="opts"><button onclick="sinFoto()">Sí, continuar sin foto</button><button onclick="cerrarModal()">Tomar la foto</button></div>`,true);
+}
+function sinFoto(){const motivo=($('motivoSinFoto')||{}).value||'';cerrarModal();
+ run('appSinFotoEntrega',S.entrega.id,S.operador,motivo.trim()).then(r=>{if(!r.ok){toast(r.error,'err');return;}
+  S.foto={estado:'omitida'};localSet('fotoPendiente','');pintarFoto();}).catch(e=>toast('No se guardó: '+e.message,'err'));}
 
 // ---- Escaneo con cámara ----
 // 1) Cámara en vivo (getUserMedia) con lector nativo BarcodeDetector o, si no existe, ZXing.

@@ -30,7 +30,8 @@ function siguienteEntrega(){
 const horaMx=iso=>iso?Utilities.formatDate(new Date(iso),'America/Mexico_City','dd/MM/yyyy HH:mm'):'';
 function vistaEntrega(e,conteo){
  return {id:e.id,operador:e.operador,paqueteria:e.paqueteria,entrego:e.entrego,estado:e.estado,
-  apertura:horaMx(e.apertura),cierre:horaMx(e.cierre),declarado:e.declarado,diferencia:e.diferencia,conteo};
+  apertura:horaMx(e.apertura),cierre:horaMx(e.cierre),declarado:e.declarado,diferencia:e.diferencia,conteo,
+  fotos:(e.fotos||[]).length,sinFoto:!!e.sinFoto};
 }
 // Texto de la columna V de Registro: con qué llegó el paquete.
 function llegoCon(e){return e.paqueteria+(e.entrego?' · '+e.entrego:'');}
@@ -109,5 +110,55 @@ function appReabrirEntrega(id,operador,motivo){
   guardarEntregaProp(e);
   registrarBitacora(libro,id,'','Entrega','Cerrada','Abierta',operador,motivo||'Reabierta');
   return Object.assign({ok:true},vistaEntrega(e,conteoEntrega(libro,id)));
+ }finally{lock.releaseLock();}
+}
+
+// ---- Foto de los paquetes recibidos (último paso de una entrega de paquetería) ----
+// La carpeta de Drive se guarda en Propiedades del script (CARPETA_FOTOS), no en el código:
+// el repositorio es público y las fotos muestran guías reales.
+// Una vez: guardar CARPETA_FOTOS en Propiedades del script (Configuración del proyecto) y ejecutar configurarFotos()
+// desde el editor. Revisa que la carpeta exista y hace que Google pida el permiso de Drive.
+const FOTO_MAX_BASE64=10*1024*1024; // ≈7.5 MB. La pantalla manda la foto reducida (≈0.3 a 0.8 MB).
+function configurarFotos(idCarpeta){
+ soloEditor();
+ const props=PropertiesService.getScriptProperties(),id=idCarpeta?String(idCarpeta).trim():props.getProperty('CARPETA_FOTOS');
+ const nombre=DriveApp.getFolderById(id).getName(); // falla si la carpeta no existe o no hay permiso: no se guarda
+ props.setProperty('CARPETA_FOTOS',id);
+ console.log('Las fotos se guardan en la carpeta: '+nombre);return nombre;
+}
+// Ej. "2026-12-08 14-32 DHL E-000012.jpg". El ID evita nombres repetidos (dos entregas de DHL en el mismo minuto).
+function nombreFoto(e,fecha,ext){
+ return Utilities.formatDate(fecha,'America/Mexico_City','yyyy-MM-dd HH-mm')+' '+String(e.paqueteria).replace(/[\\/:*?"<>|]/g,'-')+' '+e.id+'.'+ext;
+}
+// base64: la foto (con o sin "data:image/jpeg;base64,"). rid: identificador de este envío; un reintento no duplica la foto.
+function appFotoEntrega(id,base64,tipo,rid,operador){
+ const e0=leerEntregaProp(id);if(!e0)return {ok:false,error:'No existe la entrega '+id};
+ if(!/^image\/(jpeg|png)$/.test(String(tipo||'')))return {ok:false,error:'La foto debe ser JPG o PNG'};
+ const b=String(base64||'').replace(/^data:[^,]*,/,'');
+ if(!b||b.length>FOTO_MAX_BASE64||!/^[A-Za-z0-9+/]+={0,2}$/.test(b))return {ok:false,error:'La foto no es válida o es demasiado grande'};
+ const r=/^[A-Za-z0-9][A-Za-z0-9-]{7,39}$/.test(String(rid||''))?String(rid):'';
+ const ya=f=>r&&(f.fotos||[]).find(x=>x.rid===r);
+ if(ya(e0)){const f=ya(e0);return {ok:true,id,nombre:f.nombre,url:f.url,reintento:true};}
+ const carpeta=PropertiesService.getScriptProperties().getProperty('CARPETA_FOTOS');
+ if(!carpeta)return {ok:false,error:'Falta configurar la carpeta de fotos (configurarFotos en el editor de Apps Script).'};
+ // Subir a Drive tarda; se hace fuera del bloqueo para no detener los escaneos de otros teléfonos.
+ const nombre=nombreFoto(e0,new Date(),tipo==='image/png'?'png':'jpg');
+ const archivo=DriveApp.getFolderById(carpeta).createFile(Utilities.newBlob(Utilities.base64Decode(b),tipo,nombre));
+ const libro=libroRetornos(),lock=LockService.getScriptLock();lock.waitLock(30000);
+ try{
+  const e=leerEntregaProp(id);
+  e.fotos=(e.fotos||[]).concat([{rid:r,nombre,url:archivo.getUrl()}]);delete e.sinFoto;
+  guardarEntregaProp(e);
+  registrarBitacora(libro,id,'','Foto','',archivo.getUrl(),operador,nombre);
+  return {ok:true,id,nombre,url:archivo.getUrl()};
+ }finally{lock.releaseLock();}
+}
+// Si no se puede tomar la foto (cámara dañada, etc.), queda anotado en Bitácora.
+function appSinFotoEntrega(id,operador,motivo){
+ const libro=libroRetornos(),lock=LockService.getScriptLock();lock.waitLock(30000);
+ try{
+  const e=leerEntregaProp(id);if(!e)return {ok:false,error:'No existe la entrega '+id};
+  if(!e.sinFoto){e.sinFoto=true;guardarEntregaProp(e);registrarBitacora(libro,id,'','Foto','','Sin foto',operador,motivo||'');}
+  return {ok:true,id};
  }finally{lock.releaseLock();}
 }

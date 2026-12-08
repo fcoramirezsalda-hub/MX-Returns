@@ -396,3 +396,59 @@ test('las funciones de entregas están permitidas en doPost', () => {
   assert.equal(r.r.id, 'E-000001');
   assert.equal(e.api('appEntrega', 'E-000001').ok, true);
 });
+
+// ---- Bloque 6: foto de los paquetes recibidos ----
+const FOTO = Buffer.from('foto-de-prueba').toString('base64');
+
+test('foto: se guarda en la carpeta de Drive con fecha, paquetería e ID, y queda en Bitácora', () => {
+  const e = crearEntorno();
+  const { id } = abrir(e, 'J&T');
+  e.ctx.appEscanear(GUIAS.jt, enEntrega(id));
+  e.ctx.appCerrarEntrega(id, null, 0, 'Operador Uno');
+  const r = e.ctx.appFotoEntrega(id, 'data:image/jpeg;base64,' + FOTO, 'image/jpeg', 'foto-0001-abcd', 'Operador Uno');
+  assert.equal(r.ok, true);
+  assert.match(r.nombre, /^\d{4}-\d{2}-\d{2} \d{2}-\d{2} J&T E-000001\.jpg$/);
+  assert.equal(e.archivos.length, 1);
+  assert.equal(e.archivos[0].tipo, 'image/jpeg');
+  assert.equal(Buffer.from(e.archivos[0].bytes).toString(), 'foto-de-prueba');
+  assert.ok(bitacora(e, id).some(x => x[3] === 'Foto' && x[5] === r.url && x[7] === r.nombre));
+  assert.equal(e.ctx.appEntrega(id).fotos, 1);
+  // Reintento con el mismo rid: no se sube otra vez.
+  const otra = e.ctx.appFotoEntrega(id, FOTO, 'image/jpeg', 'foto-0001-abcd', 'Operador Uno');
+  assert.equal(otra.reintento, true);
+  assert.equal(otra.url, r.url);
+  assert.equal(e.archivos.length, 1);
+});
+
+test('foto: rechaza datos que no son imagen, entregas que no existen y la falta de carpeta', () => {
+  const e = crearEntorno();
+  const { id } = abrir(e);
+  assert.equal(e.ctx.appFotoEntrega(id, FOTO, 'text/html', 'foto-0002-abcd', 'Operador Uno').ok, false);
+  assert.equal(e.ctx.appFotoEntrega(id, '<script>', 'image/jpeg', 'foto-0002-abcd', 'Operador Uno').ok, false);
+  assert.equal(e.ctx.appFotoEntrega(id, '', 'image/jpeg', 'foto-0002-abcd', 'Operador Uno').ok, false);
+  assert.equal(e.ctx.appFotoEntrega('E-999999', FOTO, 'image/jpeg', 'foto-0002-abcd', 'Operador Uno').ok, false);
+  delete e.props.CARPETA_FOTOS;
+  assert.match(e.ctx.appFotoEntrega(id, FOTO, 'image/jpeg', 'foto-0002-abcd', 'Operador Uno').error, /configurarFotos/);
+  assert.equal(e.archivos.length, 0);
+});
+
+test('foto: "sin foto" queda en Bitácora una sola vez; configurarFotos solo desde el editor', () => {
+  const e = crearEntorno();
+  const { id } = abrir(e);
+  e.ctx.appSinFotoEntrega(id, 'Operador Uno', 'Cámara dañada');
+  e.ctx.appSinFotoEntrega(id, 'Operador Uno', 'Cámara dañada');
+  assert.equal(bitacora(e, id).filter(x => x[3] === 'Foto' && x[5] === 'Sin foto').length, 1);
+  assert.equal(e.ctx.appEntrega(id).sinFoto, true);
+  assert.throws(() => e.ctx.configurarFotos('OTRA'), /editor/);
+  e.usarCorreo('editor@example.com');
+  assert.equal(e.ctx.configurarFotos('CARPETA-PRUEBA'), 'Retornos');
+  assert.throws(() => e.ctx.configurarFotos('NO-EXISTE'));
+  assert.equal(e.props.CARPETA_FOTOS, 'CARPETA-PRUEBA', 'una carpeta que no existe no se guarda');
+});
+
+test('las funciones de la foto están permitidas en doPost', () => {
+  const e = crearEntorno();
+  const { r } = e.api('appAbrirEntrega', 'Operador Uno', 'DHL', '');
+  assert.equal(e.api('appFotoEntrega', r.id, FOTO, 'image/jpeg', 'foto-0003-abcd', 'Operador Uno').r.ok, true);
+  assert.equal(e.api('appSinFotoEntrega', r.id, 'Operador Uno', '').r.ok, true);
+});

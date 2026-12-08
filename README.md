@@ -22,9 +22,13 @@ Solo cuando Francisco lo pida. **Siempre va primero el servidor**: el servidor n
 
 1. `npm test` y `npm run test:pantalla` pasan.
 2. **Servidor.** Con clasp: `npx @google/clasp login` (una vez) y `npx @google/clasp push`. Sin clasp: en el proyecto de Apps Script, pegar cada archivo de `apps-script/` sobre el suyo y guardar. Si un archivo no existe en el proyecto (por ejemplo `Entregas.gs`), crearlo con **+ → Secuencia de comandos** y el mismo nombre sin `.gs`. No se agrega ninguna pestaña: los encabezados de las columnas T, U y V de Registro los escribe el script la primera vez.
-3. En Apps Script: **Implementar → Administrar implementaciones → ✏️ → Versión: Nueva versión → Implementar**. La URL `/exec` no cambia.
-4. **Pantalla.** `npm run pagina`, hacer commit y subir la rama a `app-recepcion` y a `gh-pages` (GitHub Pages publica desde `gh-pages`).
-5. Recargar la página en los teléfonos.
+3. **Solo la primera vez que se publica la foto de entregas (Bloque 6):**
+   1. En Apps Script: **⚙️ Configuración del proyecto → Propiedades de la secuencia de comandos → Agregar propiedad**. Propiedad: `CARPETA_FOTOS`. Valor: el ID de la carpeta de Drive, que es la parte de su enlace después de `/folders/` y antes de `?`.
+   2. En el editor, elegir la función **`configurarFotos`** y tocar **Ejecutar**. Google pide el permiso de Drive: aceptarlo. El registro de ejecución debe decir "Las fotos se guardan en la carpeta: …".
+   Sin este paso la app avisa "Falta configurar la carpeta de fotos". El ID de la carpeta no se sube a este repositorio.
+4. En Apps Script: **Implementar → Administrar implementaciones → ✏️ → Versión: Nueva versión → Implementar**. La URL `/exec` no cambia.
+5. **Pantalla.** `npm run pagina`, hacer commit y subir la rama a `app-recepcion` y a `gh-pages` (GitHub Pages publica desde `gh-pages`).
+6. Recargar la página en los teléfonos.
 
 ## Configurar un teléfono
 
