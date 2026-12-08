@@ -96,7 +96,9 @@ Decisión de Francisco (08/12/2026): **por ahora no hay organización por rack n
 
 ## Bloque 4. Publicación
 
-**Estado:** Pendiente
+**Estado:** En curso (08/12/2026). Francisco pidió publicar.
 
-- [ ] Pasos de `README.md` probados de punta a punta: servidor primero (clasp o pegar), nueva versión de la implementación y luego la página.
-- [ ] Revisar en la hoja real un escaneo de prueba de cada paso.
+- [ ] Servidor: pegar `Código.gs`, `App.gs`, `Entregas.gs` (nuevo) e `Index.html` en el proyecto de Apps Script (no hay credenciales de clasp en la sesión).
+- [ ] Nueva versión de la implementación (la URL `/exec` no cambia).
+- [ ] Página: `gh-pages` con el `index.html` nuevo, solo después del servidor.
+- [ ] Revisar en la hoja real un escaneo de prueba de cada paso: entrega abierta en Bitácora, U y V en Registro, cierre con conteo en Bitácora.
