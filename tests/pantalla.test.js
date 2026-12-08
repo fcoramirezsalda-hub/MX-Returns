@@ -25,12 +25,10 @@ async function abrir(paq) {
   await pagina.waitForFunction(() => S.paso === 'escaneo');
   return pagina.evaluate(() => S.entrega.id);
 }
-async function cerrar(total, forzar) {
+async function cerrar() {
   await pagina.click('#entInfo >> text=Cerrar entrega');
-  await pagina.fill('#declarado', String(total));
-  await pagina.click('#modal >> text=Cerrar entrega');
-  await espera(300);
-  if (forzar) { await pagina.click('text=Cerrar con la diferencia'); await espera(300); }
+  await pagina.click('#btnCerrar');
+  await pagina.waitForFunction(() => S.paso === 'fin');
 }
 
 before(async () => {
@@ -165,25 +163,23 @@ test('paso 4: no cierra con lecturas sin guardar', async () => {
   await pagina.evaluate(() => { S.items.shift(); pintarLista(); });
 });
 
-test('paso 4: el total del chofer se compara con lo escaneado; paso 5: resumen y nuevo escaneo', async () => {
+test('paso 4: cerrar no pide ningún total, cierra con el conteo del sistema; paso 5: resumen y nuevo escaneo', async () => {
   const id = await pagina.evaluate(() => S.entrega.id);
   const escaneados = await conteoEnPantalla();
-  await cerrar(escaneados + 2);
-  assert.match(await pagina.textContent('#modal'), new RegExp(`faltan ${2}`));
-  assert.equal(entrega(id)[4], 'Abierta', 'no cierra sin confirmar la diferencia');
-  await pagina.click('text=Cerrar con la diferencia');
-  await espera(300);
+  await pagina.click('#entInfo >> text=Cerrar entrega');
+  assert.equal(await pagina.locator('#modal input').count(), 0, 'no se escribe ningún número');
+  assert.match(await pagina.textContent('#modal'), new RegExp(`Total: ${escaneados} paquetes`));
+  await pagina.click('#btnCerrar');
+  await pagina.waitForFunction(() => S.paso === 'fin');
   const f = entrega(id);
   assert.equal(f[4], 'Cerrada');
   assert.equal(f[11], escaneados);
-  assert.equal(f[12], escaneados + 2);
-  assert.ok(await pagina.isVisible('#resumenFin'));
-  assert.match(await pagina.textContent('#resumenFin'), /Faltan\s*2/);
+  assert.match(await pagina.textContent('#resumenFin'), new RegExp(`Total\\s*${escaneados}`));
   await pagina.click('text=Nuevo escaneo');
   assert.ok(await pagina.isVisible('#paqs'));
 });
 
-test('Cliente: nombre opcional; total exacto cierra sin preguntar', async () => {
+test('Cliente: nombre opcional', async () => {
   await pagina.click('#paqs button:text-is("Cliente")');
   await pagina.fill('#entrego', 'Persona Prueba');
   await pagina.click('#clienteBox >> text=Empezar');
@@ -193,7 +189,7 @@ test('Cliente: nombre opcional; total exacto cierra sin preguntar', async () => 
   assert.equal(entrega(id)[3], 'Persona Prueba');
   assert.match(await pagina.textContent('#entInfo'), /Cliente · Persona Prueba/);
   await escanear('AA999999999MX');
-  await cerrar(1);
+  await cerrar();
   assert.equal(entrega(id)[4], 'Cerrada');
   await pagina.click('text=Nuevo escaneo');
 });
@@ -203,7 +199,7 @@ test('al recargar la página se retoma la entrega abierta', async () => {
   await pagina.reload();
   await pagina.waitForFunction(() => S.paso === 'escaneo');
   assert.equal(await pagina.evaluate(() => S.entrega.id), id);
-  await cerrar(0);
+  await cerrar();
   await pagina.click('text=Nuevo escaneo');
 });
 

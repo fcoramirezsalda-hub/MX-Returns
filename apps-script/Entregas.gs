@@ -83,13 +83,14 @@ function appEntregasAbiertas(){
   out.push({id:f[ENT.id-1],operador:f[ENT.operador-1],paqueteria:f[ENT.paqueteria-1],entrego:f[ENT.entrego-1],apertura:f[ENT.apertura-1]});});
  return out;
 }
-// declarado: cuántos paquetes dijo el chofer. sinGuardar: lecturas que la pantalla aún no guarda (debe ser 0).
-// Si el declarado no coincide con lo escaneado, responde la diferencia y solo cierra con forzar=true.
+// El total de la entrega es el que cuenta el sistema (Escaneados). sinGuardar: lecturas que la pantalla aún no guarda (debe ser 0).
+// declarado (opcional, la pantalla no lo manda hoy): si llega y no coincide con lo escaneado, responde la diferencia
+// y solo cierra con forzar=true. Sin declarado, Declarado y Diferencia quedan vacíos.
 function appCerrarEntrega(id,declarado,sinGuardar,operador,forzar){
  if(Number(sinGuardar)!==0||sinGuardar===null||sinGuardar===''||sinGuardar===undefined)
   return {ok:false,error:'Hay lecturas sin guardar en el teléfono. Espera a que se guarden o quítalas antes de cerrar.'};
- const n=Number(declarado);
- if(declarado===null||declarado===''||!Number.isInteger(n)||n<0)return {ok:false,error:'Escribe cuántos paquetes entregó el chofer'};
+ const conDeclarado=!(declarado===null||declarado===undefined||declarado===''),n=conDeclarado?Number(declarado):'';
+ if(conDeclarado&&(!Number.isInteger(n)||n<0))return {ok:false,error:'El total declarado no es válido'};
  const libro=libroRetornos(),lock=LockService.getScriptLock();lock.waitLock(30000);
  try{
   const h=hojaEntregas(libro,false),fila=filaEntrega(h,id);
@@ -97,13 +98,13 @@ function appCerrarEntrega(id,declarado,sinGuardar,operador,forzar){
   const e=leerEntrega(h,fila),conteo=conteoEntrega(libro,id);
   // Un reintento del cierre (se perdió la respuesta) devuelve el cierre ya hecho.
   if(e.estado==='Cerrada')return {ok:true,yaCerrada:true,id,conteo,declarado:e.declarado,diferencia:e.diferencia};
-  const diferencia=n-conteo.total;
-  if(diferencia!==0&&!forzar)return {ok:false,diferencia,declarado:n,conteo,id};
+  const diferencia=conDeclarado?n-conteo.total:'';
+  if(conDeclarado&&diferencia!==0&&!forzar)return {ok:false,diferencia,declarado:n,conteo,id};
   h.getRange(fila,ENT.estado).setValue('Cerrada');
   h.getRange(fila,ENT.cierre).setValue(new Date()).setNumberFormat('dd/MM/yyyy HH:mm:ss');
   guardarConteo(h,fila,conteo);
   h.getRange(fila,ENT.declarado,1,3).setValues([[n,diferencia,textoSeguro(operador||'')]]);
-  registrarBitacora(libro,id,'','Entrega','Abierta','Cerrada',operador,'Declarado '+n+', escaneados '+conteo.total+(diferencia?'; diferencia '+diferencia+' confirmada':''));
+  registrarBitacora(libro,id,'','Entrega','Abierta','Cerrada',operador,(conDeclarado?'Declarado '+n+', escaneados ':'Escaneados ')+conteo.total+(diferencia?'; diferencia '+diferencia+' confirmada':''));
   SpreadsheetApp.flush();
   return {ok:true,id,conteo,declarado:n,diferencia};
  }finally{lock.releaseLock();}
@@ -117,7 +118,7 @@ function appReabrirEntrega(id,operador,motivo){
   if(e.estado!=='Cerrada')return {ok:true,id,estado:e.estado,conteo:conteoEntrega(libro,id)};
   h.getRange(fila,ENT.estado).setValue('Abierta');
   h.getRange(fila,ENT.cierre,1,ENT.cerro-ENT.cierre+1).clearContent();
-  registrarBitacora(libro,id,'','Entrega','Cerrada','Abierta',operador,(motivo||'Reabierta')+' (antes: declarado '+e.declarado+', diferencia '+e.diferencia+')');
+  registrarBitacora(libro,id,'','Entrega','Cerrada','Abierta',operador,(motivo||'Reabierta')+(e.declarado===''?'':' (antes: declarado '+e.declarado+', diferencia '+e.diferencia+')'));
   SpreadsheetApp.flush();
   return {ok:true,id,estado:'Abierta',conteo:conteoEntrega(libro,id)};
  }finally{lock.releaseLock();}

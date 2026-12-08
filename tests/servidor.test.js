@@ -303,7 +303,6 @@ test('cerrar: rechaza lecturas sin guardar y compara el total del chofer con lo 
   e.ctx.appEscanear(GUIAS.jt, enEntrega(id, 'Shipping Lot'));
   assert.match(e.ctx.appCerrarEntrega(id, 2, 1, 'Operador Uno').error, /sin guardar/);
   assert.equal(e.ctx.appCerrarEntrega(id, 2, undefined, 'Operador Uno').ok, false, 'sin el dato de lecturas pendientes no cierra');
-  assert.equal(e.ctx.appCerrarEntrega(id, '', 0, 'Operador Uno').ok, false, 'falta el total del chofer');
   assert.equal(e.ctx.appCerrarEntrega(id, -1, 0, 'Operador Uno').ok, false);
   // El chofer dijo 3 y se escanearon 2: avisa la diferencia y no cierra.
   const dif = e.ctx.appCerrarEntrega(id, 3, 0, 'Operador Uno');
@@ -322,6 +321,25 @@ test('cerrar: rechaza lecturas sin guardar y compara el total del chofer con lo 
   const otra = e.ctx.appCerrarEntrega(id, 3, 0, 'Operador Uno', true);
   assert.equal(otra.yaCerrada, true);
   assert.equal(otra.diferencia, 1);
+});
+
+test('cerrar sin total declarado: el sistema cuenta y cierra con su conteo', () => {
+  const e = crearEntorno();
+  const { id } = abrir(e);
+  e.ctx.appEscanear(GUIAS.dhl, enEntrega(id, 'BringGo'));
+  e.ctx.appEscanear(GUIAS.jt, enEntrega(id, 'Shipping Lot'));
+  assert.equal(e.ctx.appCerrarEntrega(id, null, 1, 'Operador Uno').ok, false, 'con lecturas sin guardar no cierra');
+  const c = e.ctx.appCerrarEntrega(id, null, 0, 'Operador Uno');
+  assert.equal(c.ok, true);
+  assert.equal(c.conteo.total, 2);
+  const f = filaEnt(e, id);
+  assert.equal(f[4], 'Cerrada');
+  assert.equal(f[11], 2);
+  assert.equal(f[12] ?? '', '', 'sin declarado');
+  assert.equal(f[13] ?? '', '', 'sin diferencia');
+  assert.ok(e.hojas['Bitácora'].datos.some(r => r && r[1] === id && r[7] === 'Escaneados 2'));
+  e.ctx.appReabrirEntrega(id, 'Operador Uno');
+  assert.ok(e.hojas['Bitácora'].datos.some(r => r && r[1] === id && r[7] === 'Reabierta'));
 });
 
 test('cerrar con el total exacto no pide confirmación', () => {

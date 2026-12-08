@@ -59,7 +59,7 @@ Revisión de la hoja "Escaneo de Retornos": 418 registros nuevos (R-000419 a R-0
 **Estado:** Hecho (08/12/2026). Solo servidor; la pantalla lo usa en el Bloque 3. Falta publicarlo.
 
 Decisiones de Francisco (08/12/2026):
-- Cerrar con el total: el operador escribe cuántos paquetes entregó el chofer y la app lo compara con lo escaneado.
+- ~~Cerrar con el total: el operador escribe cuántos paquetes entregó el chofer y la app lo compara con lo escaneado.~~ Cambiado el 08/12/2026: **el total lo cuenta el sistema**; el operador no escribe ningún número.
 - Etiqueta `SF` + 7 dígitos: es una pista de que el paquete es de Shipping Lot.
 
 - [x] H4: una etiqueta `SF` + 7 dígitos no se guarda como guía; el servidor responde `{tipo:'etiqueta', destinatario:'Shipping Lot'}`. La pantalla actual ya cambia a Shipping Lot los paquetes **siguientes** (nunca el anterior). Pruebas: `H4…` (servidor) y `etiqueta SF…` (pantalla).
@@ -69,7 +69,7 @@ Decisiones de Francisco (08/12/2026):
 - [x] El conteo por BringGo, Shipping Factory, Shipping Lot, sin destinatario y total lo calcula el servidor y viaja en cada respuesta de escaneo, duplicado, reintento y corrección.
 - [x] No se puede escanear en una entrega cerrada ni en una que no existe (`entregaCerrada` / `entregaInvalida`, sin fila nueva). Un reintento con `rid` de una lectura ya guardada sí devuelve su registro.
 - [x] `appCerrarEntrega` recibe cuántas lecturas tiene la pantalla sin guardar y rechaza el cierre si no es 0 (o si no lo manda).
-- [x] `appCerrarEntrega` recibe el total que dijo el chofer y lo compara con lo escaneado; si no coincide responde la diferencia y solo cierra con `forzar`. Se guardan los dos totales y la diferencia. Un reintento del cierre devuelve el cierre ya hecho.
+- [x] `appCerrarEntrega` cierra con el conteo del sistema (columna Escaneados). El total declarado es opcional (la pantalla no lo manda): si llega y no coincide, responde la diferencia y solo cierra con `forzar`. Un reintento del cierre devuelve el cierre ya hecho.
 - [x] Corregir el destinatario de un paquete de una entrega cerrada vuelve a escribir su conteo guardado.
 - [x] Abrir, cerrar y reabrir van dentro de `LockService` y quedan en `Bitácora` (al reabrir se anota el declarado y la diferencia anteriores).
 
@@ -85,8 +85,8 @@ Decisión de Francisco (08/12/2026): **por ahora no hay organización por rack n
 - [x] Tocar un destinatario cambia solo los siguientes paquetes, nunca el anterior (H1). Un paquete ya guardado se corrige con el menú "Destinatario" de su tarjeta.
 - [x] ~~H5: reducir los paquetes de BringGo sin rack~~: fuera por ahora (sin racks).
 - [x] Con la ubicación cerrada no se manda rack ni bolsa: la pantalla nunca los manda.
-- [x] Paso 4: "Cerrar entrega" pide cuántos paquetes entregaron; si no coincide con lo escaneado, muestra cuántos faltan o sobran y pide confirmar. No se permite con lecturas sin guardar (en cola, enviándose o "SIN GUARDAR").
-- [x] Paso 5: resumen (por destinatario, escaneados, entregaron, faltan/sobran) y "Nuevo escaneo" vuelve al paso 2.
+- [x] Paso 4: "Cerrar entrega" muestra el total que contó el sistema (y por destinatario) y cierra con un toque; no se escribe ningún número. No se permite con lecturas sin guardar (en cola, enviándose o "SIN GUARDAR").
+- [x] Paso 5: resumen (por destinatario y total) y "Nuevo escaneo" vuelve al paso 2.
 - [x] Una lectura rechazada por entrega cerrada queda "SIN GUARDAR"; Reintentar la manda a la entrega abierta en ese momento.
 - [x] Todo texto de personas se muestra con `esc`/`escJs`.
 - [x] `npm run test:pantalla` cubre el flujo completo (15 pruebas).

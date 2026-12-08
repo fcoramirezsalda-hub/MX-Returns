@@ -414,32 +414,25 @@ function pintarPend(){if(!S.pend)return;
   <div class="row"><span class="guia">${esc(it.guia)}</span><span>${esc(it.id)}</span></div>
   <div class="meta">${esc(it.fecha)} · <b>${esc(nombrePaq(it.paqueteria))}</b> · ${esc(it.estado)}${it.formato&&it.formato.length?' · formato '+esc(it.formato.join('/')):''}</div>${it.estado!=='Confirmado'?selectorPaq(it,'p'):''}</div>`).join(''):'<p class="meta">No hay paquetes por confirmar.</p>';}
 
-// ---- Paso 4: cerrar la entrega con el total que dijo el chofer ----
+// ---- Paso 4: cerrar la entrega con el total que cuenta el sistema ----
 function textoConteo(c){c=c||{};return S.cfg.destinatarios.map(d=>esc(d)+': <b>'+(c[d]||0)+'</b>').join(' · ')+(c.sinDestinatario?' · Sin destinatario: <b>'+c.sinDestinatario+'</b>':'');}
 function pedirCierre(){
  const n=sinGuardar();
  if(n){toast('Hay '+n+' lectura(s) sin guardar. Espera a que se guarden o quítalas antes de cerrar.','err');return;}
  const c=S.conteo||{total:0};
- modal(`<h3>Cerrar ${esc(S.entrega.id)}</h3><p>Escaneados: <b>${c.total||0}</b></p><p class="meta">${textoConteo(c)}</p>
-  <p class="lbl" style="margin-top:10px">¿Cuántos paquetes entregaron?</p>
-  <input id="declarado" class="campo" type="number" inputmode="numeric" min="0" step="1">
-  <div class="opts"><button onclick="cerrarEntrega(false)">Cerrar entrega</button><button onclick="cerrarModal();foco()">Seguir escaneando</button></div>`,true);
- setTimeout(()=>$('declarado').focus(),50);
+ modal(`<h3>¿Cerrar ${esc(S.entrega.id)}?</h3><p style="font-size:20px">Total: <b>${c.total||0}</b> paquetes</p><p class="meta">${textoConteo(c)}</p>
+  <div class="opts"><button id="btnCerrar" onclick="cerrarEntrega()">Cerrar entrega</button><button onclick="cerrarModal();foco()">Seguir escaneando</button></div>`,true);
 }
-let cerrando=false,declarado='';
-function cerrarEntrega(forzar){
- if($('declarado'))declarado=$('declarado').value.trim();
- if(!/^\d+$/.test(declarado)){toast('Escribe cuántos paquetes entregaron','warn');return;}
+// El servidor cuenta: se cierra con su conteo, sin escribir ningún total.
+let cerrando=false;
+function cerrarEntrega(){
  const n=sinGuardar();if(n){cerrarModal();toast('Hay '+n+' lectura(s) sin guardar.','err');return;}
- if(cerrando)return;cerrando=true;
- run('appCerrarEntrega',S.entrega.id,Number(declarado),n,S.operador,!!forzar).then(r=>{
+ if(cerrando)return;cerrando=true;const b=$('btnCerrar');if(b){b.disabled=true;b.textContent='Cerrando…';}
+ run('appCerrarEntrega',S.entrega.id,null,n,S.operador).then(r=>{
   if(r.conteo)S.conteo=r.conteo;
   if(r.ok){cerrarModal();S.cierre=r;localSet('entrega','');aviso('ok');irA('fin');return;}
-  if(typeof r.diferencia==='number'){pintarConteo();
-   modal(`<h3>No coincide</h3><p>Dijeron <b>${r.declarado}</b> y se escanearon <b>${r.conteo.total}</b>: ${r.diferencia>0?'faltan <b>'+r.diferencia+'</b>':'sobran <b>'+(-r.diferencia)+'</b>'}.</p>
-    <div class="opts"><button onclick="cerrarEntrega(true)">Cerrar con la diferencia</button><button onclick="cerrarModal();foco()">Seguir escaneando</button></div>`,true);aviso('warn');return;}
-  toast(r.error||'No se cerró','err');
- }).catch(e=>toast('No se cerró: '+e.message,'err')).finally(()=>{cerrando=false;});
+  cerrarModal();toast(r.error||'No se cerró','err');
+ }).catch(e=>{cerrarModal();toast('No se cerró: '+e.message,'err');}).finally(()=>{cerrando=false;});
 }
 
 // ---- Paso 5: resumen y nuevo escaneo ----
@@ -447,9 +440,8 @@ function pintarFin(){const r=S.cierre,e=S.entrega;if(!r||!e)return;const c=r.con
  $('resumenFin').innerHTML=`<h3 style="margin:0 0 8px">${esc(e.id)} cerrada</h3><p class="meta">${esc(nombrePaq(e.paqueteria))}${e.entrego?' · '+esc(e.entrego):''}</p>
   <table class="tot">${S.cfg.destinatarios.map(d=>`<tr><td>${esc(d)}</td><td>${c[d]||0}</td></tr>`).join('')}
   ${c.sinDestinatario?`<tr><td>Sin destinatario</td><td>${c.sinDestinatario}</td></tr>`:''}
-  <tr class="fuerte"><td>Escaneados</td><td>${c.total||0}</td></tr><tr><td>Entregaron</td><td>${esc(r.declarado)}</td></tr>
-  <tr class="${r.diferencia?'malo':''}"><td>${r.diferencia>0?'Faltan':r.diferencia<0?'Sobran':'Diferencia'}</td><td>${esc(Math.abs(Number(r.diferencia)||0))}</td></tr></table>`;}
-function nuevoEscaneo(){S.entrega=null;S.conteo=null;S.cierre=null;S.items=[];S.actual=null;S.vistos={};S.elegidas={};declarado='';
+  <tr class="fuerte"><td>Total</td><td>${c.total||0}</td></tr></table>`;}
+function nuevoEscaneo(){S.entrega=null;S.conteo=null;S.cierre=null;S.items=[];S.actual=null;S.vistos={};S.elegidas={};
  pintarLista();pintarActual();irA('entrega');}
 
 // ---- Escaneo con cámara ----
