@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- Generado con "npm run pagina" desde apps-script/Index.html. No editar aquí. -->
 <html lang="es">
 <head>
 <base target="_top">
@@ -18,15 +19,9 @@ main{padding:10px 12px 90px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
 .lbl{font-size:12px;color:var(--sub);text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.seg button,.racks button,.tipo button{border:2px solid var(--line);background:#fff;border-radius:8px;padding:12px 4px;font-size:15px;font-weight:bold;color:var(--txt)}
-.seg button.on,.racks button.on,.tipo button.on{border-color:var(--pri);background:#e8f0fe;color:var(--pri)}
+.seg button{border:2px solid var(--line);background:#fff;border-radius:8px;padding:12px 4px;font-size:15px;font-weight:bold;color:var(--txt)}
+.seg button.on{border-color:var(--pri);background:#e8f0fe;color:var(--pri)}
 .seg button.sug{border-style:dashed;border-color:var(--warn)}
-.tipo{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
-.racks{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-.racks button{padding:8px 2px;line-height:1.2}
-.racks small{display:block;font-weight:normal;font-size:11px;color:var(--sub)}
-#bolsaInfo{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:14px}
-#bolsaLlena{border:0;background:var(--warn);color:#fff;border-radius:8px;padding:10px 12px;font-weight:bold}
 #scan{width:100%;font-size:20px;padding:14px;border:3px solid var(--pri);border-radius:10px;outline:none;font-family:monospace}
 #scanRow{display:flex;gap:6px}
 #kb,#camBtn{border:2px solid var(--line);background:#fff;border-radius:10px;padding:0 12px;font-size:20px}
@@ -57,10 +52,10 @@ main{padding:10px 12px 90px}
 #lista .it.ok{border-left-color:var(--ok)}#lista .it.warn{border-left-color:var(--warn)}#lista .it.err{border-left-color:var(--err);background:var(--errbg)}
 #lista .row{display:flex;justify-content:space-between;gap:6px;align-items:center}
 #lista .acts{display:flex;gap:6px;margin-top:6px}
-.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-bottom:8px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:8px}
 .dest{margin-top:8px;padding:10px;border-radius:8px;background:#1c1f24;color:#fff;font-size:18px;font-weight:bold;text-align:center}
-.rackSel{display:flex;gap:6px;align-items:center;margin-top:8px}
-.rackSel select{flex:1;font-size:16px;padding:10px;border-radius:8px;border:2px solid var(--pri);background:#fff}
+.destSel{display:flex;gap:6px;align-items:center;margin-top:8px}
+.destSel select{flex:1;font-size:16px;padding:10px;border-radius:8px;border:2px solid var(--pri);background:#fff}
 .tabs button{border:0;border-bottom:3px solid transparent;background:none;padding:8px;font-weight:bold;color:var(--sub);font-size:15px}
 .tabs button.on{border-bottom-color:var(--pri);color:var(--pri)}
 #cola{position:fixed;bottom:0;left:0;right:0;background:#1c1f24;color:#fff;font-size:13px;padding:6px 12px;display:flex;justify-content:space-between}
@@ -71,33 +66,55 @@ main{padding:10px 12px 90px}
 #modal .opts button{padding:14px;font-size:16px;border:2px solid var(--line);border-radius:8px;background:#fff;font-weight:bold}
 #modal textarea{width:100%;font-size:16px;padding:8px;border-radius:8px;border:2px solid var(--line)}
 .hide{display:none!important}
+.paqs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.paqs button{border:2px solid var(--line);background:#fff;border-radius:10px;padding:18px 6px;font-size:17px;font-weight:bold;color:var(--txt)}
+.seg small{display:block;font-size:22px;margin-top:4px}
+.campo{width:100%;font-size:18px;padding:10px;border:2px solid var(--line);border-radius:8px}
+.btn.ancho{width:100%}.btn.grande{padding:16px;font-size:18px}
+#entInfo .row,#pend .row,#lista .row{display:flex;justify-content:space-between;gap:6px;align-items:center}
+#pend .it{display:flex;flex-direction:column;border-left:6px solid var(--line);padding:8px;margin-bottom:6px;background:#fff;border-radius:6px}
+#pend .it.ok{border-left-color:var(--ok)}#pend .it.warn{border-left-color:var(--warn)}
+.tot{width:100%;border-collapse:collapse;font-size:17px}.tot td{padding:8px 4px;border-bottom:1px solid var(--line)}.tot td:last-child{text-align:right;font-weight:bold}
+.tot .fuerte td{font-size:19px}.tot .malo td{color:var(--err)}
 </style>
 </head>
 <body>
 <header><b>Retornos · Recepción</b><button id="op" onclick="elegirOperador()">Operador</button></header>
 <main>
- <section class="card">
-  <p class="lbl">Destinatario (según la etiqueta)</p>
-  <div class="seg" id="dest"></div>
- </section>
- <section class="card" id="ubic">
-  <p class="lbl">Ubicación BringGo</p>
-  <div class="tipo" id="tipo">
-   <button data-t="Rack" onclick="setTipo('Rack')">Rack</button>
-   <button data-t="Bolsa" onclick="setTipo('Bolsa')">Bolsa (paquete chico)</button>
+ <!-- Paso 2: paquetería o cliente -->
+ <section id="paso_entrega" class="hide">
+  <div class="card">
+   <p class="lbl">¿Qué paquetería llegó?</p>
+   <div class="paqs" id="paqs"></div>
+   <div id="clienteBox" class="hide" style="margin-top:10px">
+    <p class="lbl">Nombre de quien lo trajo (opcional)</p>
+    <input id="entrego" class="campo" autocomplete="off" maxlength="80">
+    <button class="btn ancho" style="margin-top:8px" onclick="abrirEntrega('Cliente / RMA',$('entrego').value)">Empezar</button>
+   </div>
   </div>
-  <p class="meta" id="ubicHint"></p>
-  <div class="racks" id="racks"></div>
+  <div id="abiertas"></div>
  </section>
- <section class="card">
-  <p class="lbl">Escanear guía</p>
-  <div id="scanRow"><input id="scan" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" inputmode="none" placeholder="Escanee aquí"><button id="camBtn" onclick="abrirCamara()" title="Escanear con cámara">📷</button><button id="kb" onclick="toggleKb()" title="Teclado">⌨</button></div>
+ <!-- Paso 3: escaneo -->
+ <section id="paso_escaneo" class="hide">
+  <section class="card" id="entInfo"></section>
+  <section class="card">
+   <p class="lbl">Destinatario de los siguientes paquetes</p>
+   <div class="seg" id="dest"></div>
+  </section>
+  <section class="card">
+   <p class="lbl">Escanear guía</p>
+   <div id="scanRow"><input id="scan" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" inputmode="none" placeholder="Escanee aquí"><button id="camBtn" onclick="abrirCamara()" title="Escanear con cámara">📷</button><button id="kb" onclick="toggleKb()" title="Teclado">⌨</button></div>
+  </section>
+  <section class="card hide" id="actual"></section>
+  <div class="tabs"><button id="tabS" class="on" onclick="tab('S')">Esta entrega</button><button id="tabP" onclick="tab('P')">Por confirmar</button></div>
+  <section id="lista"></section>
+  <section id="pend" class="hide"></section>
  </section>
- <section class="card hide" id="actual"></section>
- <div class="tabs"><button id="tabS" class="on" onclick="tab('S')">Esta sesión</button><button id="tabP" onclick="tab('P')">Por confirmar</button><button id="tabR" onclick="tab('R')">Sin rack</button></div>
- <section id="lista"></section>
- <section id="pend" class="hide"></section>
- <section id="sinRack" class="hide"></section>
+ <!-- Paso 5: resumen -->
+ <section id="paso_fin" class="hide">
+  <section class="card" id="resumenFin"></section>
+  <button class="btn ancho grande" onclick="nuevoEscaneo()">Nuevo escaneo</button>
+ </section>
 </main>
 <div id="cola"><span id="estadoCola">Listo</span><span id="conteo">0 escaneos</span></div>
 <div id="modal"><div class="box" id="mbox"></div></div>
@@ -121,8 +138,8 @@ main{padding:10px 12px 90px}
  <input type="file" id="camFoto" accept="image/*" capture="environment" style="display:none" onchange="leerFoto(this)">
 </div>
 <script>
-const S={operador:localGet('op')||'',destinatario:localGet('dest')||'BringGo',tipo:localGet('tipo')||'Rack',rack:localGet('rack')||'',
- cfg:null,resumen:{racks:{}},cola:[],procesando:false,items:[],actual:null,vistos:{},n:0,elegidas:{}};
+const S={operador:localGet('op')||'',destinatario:localGet('dest')||'BringGo',
+ cfg:null,entrega:null,conteo:null,cola:[],procesando:false,items:[],actual:null,vistos:{},elegidas:{},guardando:{},paso:'',cierre:null};
 function localGet(k){try{return localStorage.getItem('ret_'+k);}catch(e){return null;}}
 function localSet(k,v){try{localStorage.setItem('ret_'+k,v);}catch(e){}}
 const $=id=>document.getElementById(id);
@@ -174,7 +191,8 @@ function aviso(tipo){if(tipo==='ok')tono(1200,90);else if(tipo==='warn')tono(800
 
 // ---- Inicio ----
 function iniciar(){$('estadoCola').textContent='Conectando…';
- run('appInicio').then(cfg=>{S.cfg=cfg;S.resumen=cfg.resumen;$('estadoCola').textContent='Listo';pintarContexto();if(!S.operador)elegirOperador();foco();})
+ run('appInicio').then(cfg=>{S.cfg=cfg;$('estadoCola').textContent='Listo';$('op').textContent=S.operador||'Elegir operador';
+  if(!S.operador)elegirOperador();else retomar();})
  .catch(e=>{$('estadoCola').textContent='Sin conexión: '+e.message;
   // En la página propia, un error de conexión casi siempre es la URL o el código: se muestran para corregirlos.
   if(!EN_APPS_SCRIPT&&!modalAbierto)configurar(mensajeConexion(e));});}
@@ -182,52 +200,71 @@ function mensajeConexion(e){const m=String(e&&e.message||e);
  if(/40[45]/.test(m))return 'No se pudo conectar ('+m+'). Revisa que la URL sea la de la aplicación web del proyecto "Escaneo Retornos — Eyoyo" (Implementar → Administrar implementaciones) y que termine en /exec.';
  if(/Failed to fetch|NetworkError|Load failed/i.test(m))return 'No se pudo conectar. Revisa la URL, que la app esté publicada con acceso "Cualquier persona" y que el teléfono tenga internet.';
  return 'No se pudo conectar: '+m;}
+// "Cliente / RMA" se guarda así (lo usan reglas y pestañas); en pantalla se lee "Cliente".
+const nombrePaq=p=>p==='Cliente / RMA'?'Cliente':p;
 
-function pintarContexto(){
- const c=S.cfg;if(!c)return;
- $('op').textContent=S.operador||'Elegir operador';
- $('dest').innerHTML=c.destinatarios.map(d=>`<button class="${d===S.destinatario?'on':''} ${S.actual&&S.actual.sugerenciaDestino===d&&d!==S.destinatario?'sug':''}" onclick="setDest('${escJs(d)}')">${esc(d)}</button>`).join('');
- const esB=S.destinatario==='BringGo';$('ubic').classList.toggle('hide',!esB);
- document.querySelectorAll('#tipo button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tipo));
- $('racks').innerHTML=c.racks.map(r=>{const x=S.resumen.racks[r]||{},n=r.replace(/\D/g,'');
-  const det=S.tipo==='Bolsa'?(x.bolsaAbierta?x.bolsaAbierta.replace('Bolsa ','B')+' · '+(x.enBolsaAbierta||0):'sin bolsa'):(x.rack||0)+' este mes';
-  return `<button class="${S.tipo!=='Bolsa'&&r===S.rack?'on':''}" onclick="setRack('${escJs(r)}')">R${n}<small>${esc(det)}</small></button>`;}).join('');
- $('ubicHint').textContent=S.tipo==='Bolsa'
-  ?'La app elige la bolsa según la paquetería. Toca un rack para marcar su bolsa como llena.'
-  :'Paquete grande: elige el rack (o déjalo vacío y asígnalo después).';
-}
+// ---- Paso 1: operador ----
 function elegirOperador(){
  if(!S.cfg){if(!EN_APPS_SCRIPT)configurar('Primero conecta el teléfono con la hoja.');else toast('Sin conexión con la hoja','err');return;}
  const ops=S.cfg.operadores||[];
  modal(`<h3>¿Quién escanea?</h3><div class="opts">${ops.map(o=>`<button onclick="setOp('${escJs(o)}')">${esc(o)}</button>`).join('')}</div>
   <p class="meta">Para agregar operadores, edita la columna Operador en la pestaña Catálogos.</p>`);
 }
-function setOp(o){S.operador=o;localSet('op',o);cerrarModal();pintarContexto();foco();}
+function setOp(o){const antes=S.operador;S.operador=o;localSet('op',o);cerrarModal();$('op').textContent=o;
+ if(!S.paso||(S.paso==='entrega'&&antes!==o))retomar();else foco();}
 
-// Tocar destinatario o ubicación cambia el contexto de los siguientes escaneos.
-// Solo corrige el último paquete si se toca dentro de VENTANA_MS después de escanearlo
-// (o después de tocar "Corregir ubicación" en su tarjeta).
-const VENTANA_MS=20000;
-function enVentana(a){return !!(a&&a.tipo==='registrado'&&a.ts&&Date.now()-a.ts<=VENTANA_MS);}
-function setDest(d){S.destinatario=d;localSet('dest',d);
- // En modo Bolsa no se manda rack: el servidor lo elige por paquetería. En modo Rack se manda el rack elegido.
- const c={destinatario:d,tipo:S.tipo};if(d!=='BringGo')c.rack='';else if(S.tipo==='Rack')c.rack=S.rack;
- aplicarAlActual(c);pintarContexto();foco();}
-function setTipo(t){S.tipo=t;localSet('tipo',t);
- if(S.destinatario==='BringGo')aplicarAlActual(t==='Bolsa'?{tipo:'Bolsa',destinatario:'BringGo'}:{tipo:'Rack',rack:S.rack,destinatario:'BringGo'});
- pintarContexto();foco();}
-// En modo Bolsa el rack lo decide la app: tocar un rack sirve para marcar su bolsa como llena.
-function setRack(r){if(S.tipo==='Bolsa'){bolsaLlena(r);return;}
- S.rack=r;localSet('rack',r);aplicarAlActual({rack:r,tipo:'Rack',destinatario:'BringGo'});pintarContexto();foco();}
-function ctxActual(){return {operador:S.operador,destinatario:S.destinatario,tipo:S.tipo,rack:S.destinatario==='BringGo'&&S.tipo==='Rack'?S.rack:''};}
+// ---- Pasos: entrega (2), escaneo (3), fin (5) ----
+function irA(p){S.paso=p;['entrega','escaneo','fin'].forEach(x=>$('paso_'+x).classList.toggle('hide',x!==p));
+ if(p==='entrega')pintarEntrega();if(p==='escaneo')pintarEscaneo();if(p==='fin')pintarFin();pintarConteo();foco();}
+// Al abrir la página se retoma la entrega abierta de este teléfono, si sigue abierta.
+function retomar(){const id=localGet('entrega');if(!id){irA('entrega');return;}
+ run('appEntrega',id).then(e=>{if(e.ok&&e.estado==='Abierta')ponerEntrega(e);else{localSet('entrega','');irA('entrega');}})
+  .catch(()=>irA('entrega'));}
 
-function aplicarAlActual(c){
- const a=S.actual;if(!a||a.tipo!=='registrado')return;
- if(!enVentana(a)){toast('Cambio aplicado a los siguientes paquetes','ok');return;}
- a.ts=Date.now(); // cada corrección reinicia la ventana
- run('appActualizar',a.id,c,S.operador).then(r=>{if(r.ok){Object.assign(a,r);pintarActual();pintarLista();refrescarResumen();}else toast(r.error,'err');})
-  .catch(e=>toast('No se guardó el cambio: '+e.message,'err'));
+// ---- Paso 2: paquetería o cliente ----
+function pintarEntrega(){
+ $('paqs').innerHTML=S.cfg.paqueterias.map(p=>`<button onclick="elegirPaq('${escJs(p)}')">${esc(nombrePaq(p))}</button>`).join('');
+ $('clienteBox').classList.add('hide');$('entrego').value='';$('abiertas').innerHTML='';
+ run('appEntregasAbiertas').then(l=>{const m=l.filter(x=>x.operador===S.operador);if(S.paso!=='entrega')return;
+  $('abiertas').innerHTML=m.length?`<div class="card"><p class="lbl">Tus entregas abiertas</p>`+m.map(x=>`<button class="btn gray ancho" style="margin-bottom:6px" onclick="retomarEntrega('${escJs(x.id)}')">Retomar ${esc(x.id)} · ${esc(nombrePaq(x.paqueteria))}${x.entrego?' · '+esc(x.entrego):''}</button>`).join('')+'</div>':'';
+ }).catch(()=>{});
 }
+function elegirPaq(p){
+ if(p==='Cliente / RMA'){$('clienteBox').classList.remove('hide');setTimeout(()=>$('entrego').focus(),50);return;}
+ abrirEntrega(p,'');
+}
+let abriendo=false;
+function abrirEntrega(p,entrego){
+ if(abriendo)return;if(!S.operador){elegirOperador();return;}abriendo=true;$('estadoCola').textContent='Abriendo entrega…';
+ run('appAbrirEntrega',S.operador,p,String(entrego||'').trim()).then(r=>{if(!r.ok){toast(r.error,'err');return;}aviso('ok');ponerEntrega(r);})
+  .catch(e=>toast('No se abrió la entrega: '+e.message,'err')).finally(()=>{abriendo=false;});
+}
+function retomarEntrega(id){
+ run('appEntrega',id).then(e=>{if(e.ok&&e.estado==='Abierta')ponerEntrega(e);else{toast(e.error||'La entrega ya no está abierta','warn');pintarEntrega();}})
+  .catch(e=>toast(e.message,'err'));
+}
+function ponerEntrega(e){
+ const otra=!S.entrega||S.entrega.id!==e.id;
+ S.entrega=e;S.conteo=e.conteo;localSet('entrega',e.id);
+ if(otra){S.items=[];S.actual=null;S.vistos={};S.elegidas={};pintarLista();pintarActual();}
+ irA('escaneo');
+}
+
+// ---- Paso 3: escaneo ----
+function pintarEscaneo(){
+ const e=S.entrega;if(!e)return;
+ $('entInfo').innerHTML=`<div class="row"><div><p class="lbl">Entrega</p><b>${esc(e.id)}</b> · ${esc(nombrePaq(e.paqueteria))}${e.entrego?' · '+esc(e.entrego):''}</div>
+  <button class="btn err" onclick="pedirCierre()">Cerrar entrega</button></div>`;
+ pintarDest();
+}
+// Los botones solo cambian el destinatario de los paquetes SIGUIENTES. El anterior se corrige en su tarjeta.
+function pintarDest(){
+ if(!S.cfg)return;const c=S.conteo||{};
+ $('dest').innerHTML=S.cfg.destinatarios.map(d=>`<button class="${d===S.destinatario?'on':''}" onclick="setDest('${escJs(d)}')">${esc(d)}<small>${c[d]||0}</small></button>`).join('');
+}
+function pintarConteo(){$('conteo').textContent=S.entrega&&S.conteo&&S.paso==='escaneo'?'Total: '+S.conteo.total:'';pintarDest();}
+function setDest(d){S.destinatario=d;localSet('dest',d);pintarDest();foco();}
+function ctxActual(){return {operador:S.operador,destinatario:S.destinatario,entrega:S.entrega?S.entrega.id:''};}
 
 // ---- Escaneo: la entrada nunca se bloquea; las lecturas se procesan en cola ----
 $('scan').addEventListener('keydown',ev=>{
@@ -235,8 +272,9 @@ $('scan').addEventListener('keydown',ev=>{
 });
 function encolar(raw){
  if(!S.operador){elegirOperador();toast('Elige operador antes de escanear','warn');return;}
+ if(S.paso!=='escaneo'||!S.entrega){toast('Primero elige la paquetería que llegó','warn');return;}
  const clave=claveLocal(raw);
- if(S.vistos[clave]){ // duplicado dentro de la misma sesión: se marca al instante
+ if(S.vistos[clave]){ // duplicado dentro de la misma entrega: se marca al instante
   const orig=S.vistos[clave];
   const dup={tipo:'duplicado',guia:raw.trim().toUpperCase(),lectura:raw,clave,original:{id:orig.id||'',fila:orig.fila||'',fecha:orig.fecha||'',paqueteria:orig.paqueteria||''},local:true};
   agregarItem(dup);aviso('err');return;
@@ -248,7 +286,9 @@ function encolar(raw){
 // Identificador de cada lectura: si se pierde la respuesta y se reintenta, el servidor reconoce su propio registro.
 function nuevoRid(){try{if(crypto.randomUUID)return crypto.randomUUID();}catch(e){}
  return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);}
+// Igual que normalizar + unaSolaGuia + llaveDuplicado del servidor.
 function claveLocal(raw){let g=String(raw).replace(/^\]C1/i,'').replace(/[\s\x1d]/g,'').toUpperCase();
+ const s=g.replace(/\]C1/g,''),n=s.length/2;if(Number.isInteger(n)&&n>=8&&s.slice(0,n)===s.slice(n))g=s.slice(0,n);
  if(/^JJD/.test(g))return g.slice(1);
  if(/^(?:\d{20}00\d{12}|96\d{32})$/.test(g)){const t=g.slice(20);return t.startsWith('00')?t.slice(2):t;}
  return g;}
@@ -256,63 +296,82 @@ async function procesarCola(){
  if(S.procesando)return;S.procesando=true;
  while(S.cola.length){
   $('estadoCola').textContent='Registrando… ('+S.cola.length+' en cola)';
-  const job=S.cola.shift();
+  const job=S.cola.shift(),clave=claveLocal(job.raw);
   try{
    const r=await run('appEscanear',job.raw,job.ctx);
-   const clave=claveLocal(job.raw);
-   if(r.tipo==='registrado'){r.ts=Date.now();S.vistos[clave]=r;S.actual=r;S.n++;agregarItem(r);aviso(r.estado==='Confirmado'?'ok':'warn');pintarActual();
-    if(r.sugerenciaDestino&&r.sugerenciaDestino!==r.destinatario)toast('La referencia indica '+r.sugerenciaDestino+'. Toca el botón marcado si aplica.','warn');}
+   // El conteo de la entrega es el que manda el servidor.
+   if(r.conteo&&S.entrega&&r.entrega===S.entrega.id)S.conteo=r.conteo;
+   if(r.tipo==='registrado'){S.vistos[clave]=r;S.actual=r;agregarItem(r);aviso(r.estado==='Confirmado'?'ok':'warn');pintarActual();
+    if(r.sugerenciaDestino&&r.sugerenciaDestino!==r.destinatario)toast('La referencia indica '+r.sugerenciaDestino+'. Corrígelo en la tarjeta si aplica.','warn');}
    else if(r.tipo==='duplicado'){S.vistos[clave]=r.original;agregarItem(r);aviso('err');}
-  }catch(e){const clave=claveLocal(job.raw);delete S.vistos[clave];
+   // Etiqueta SF (Shipping Lot): no es guía. Cambia el destinatario de los paquetes siguientes, nunca el anterior.
+   else if(r.tipo==='etiqueta'){delete S.vistos[clave];setDest(r.destinatario);
+    toast('Etiqueta '+r.etiqueta+': los siguientes paquetes van a '+r.destinatario,'warn');}
+   else if(r.tipo==='entregaCerrada'||r.tipo==='entregaInvalida'){delete S.vistos[clave];
+    agregarItem({tipo:'error',guia:job.raw,mensaje:'La entrega '+r.entrega+(r.tipo==='entregaCerrada'?' está cerrada':' no existe')+'. Empieza un nuevo escaneo y toca Reintentar.',job});aviso('err');}
+   else delete S.vistos[clave];
+  }catch(e){delete S.vistos[clave];
    // Una lectura repetida mientras este envío estaba pendiente se mostró como DUPLICADO, pero el original
    // no se guardó: se quita esa tarjeta. Queda solo "SIN GUARDAR" con su botón Reintentar.
    S.items=S.items.filter(x=>!(x.tipo==='duplicado'&&x.local&&x.clave===clave&&!x.original.id));
    agregarItem({tipo:'error',guia:job.raw,mensaje:e.message,job});aviso('err');}
+  pintarConteo();
  }
- S.procesando=false;$('estadoCola').textContent='Listo';$('conteo').textContent=S.n+' registrados';refrescarResumen();
+ S.procesando=false;$('estadoCola').textContent='Listo';pintarConteo();
 }
-function refrescarResumen(){run('appResumen').then(r=>{S.resumen=r;pintarContexto();}).catch(()=>{});}
+// Lecturas que el teléfono todavía no guarda: en cola, enviándose o con error ("SIN GUARDAR").
+function sinGuardar(){return S.cola.length+(S.procesando?1:0)+S.items.filter(x=>x.tipo==='error').length;}
 
-// ---- Paquete actual (paso 5) ----
+// ---- Último paquete ----
 function clase(it){return it.tipo==='duplicado'||it.tipo==='error'?'err':it.estado==='Confirmado'?'ok':'warn';}
-function ubicTxt(it){if(it.destinatario!=='BringGo')return it.destinatario||'Sin destinatario';
- if(!it.rack)return 'BringGo · sin rack';return 'BringGo · '+it.rack+(it.ubicacion==='Bolsa'?' · '+it.bolsa:'');}
 // S.elegidas[id] guarda lo que el operador eligió en el menú; tiene prioridad sobre la sugerencia.
 function elegido(it){return S.elegidas[it.id]!==undefined?S.elegidas[it.id]:(it.sugerencia||(it.paqueteria!=='Por identificar'?it.paqueteria:''));}
 function selectorPaq(it,pre){pre=pre||'a';const val=elegido(it);
- const ops=S.cfg.paqueterias.map(p=>`<option ${p===val?'selected':''}>${esc(p)}</option>`).join('');
- return `<div class="conf"><select id="sel_${pre}_${it.id}" onchange="S.elegidas['${it.id}']=this.value"><option value="">Elegir paquetería…</option>${ops}</select><button class="btn ok" onclick="confirmarPaq('${it.id}',false,'${pre}')">Confirmar</button></div>`;
+ const ops=S.cfg.paqueterias.map(p=>`<option value="${esc(p)}" ${p===val?'selected':''}>${esc(nombrePaq(p))}</option>`).join('');
+ const g=!!S.guardando[it.id];
+ return `<div class="conf"><select id="sel_${pre}_${it.id}" onchange="S.elegidas['${it.id}']=this.value" ${g?'disabled':''}><option value="">Elegir paquetería…</option>${ops}</select><button class="btn ok" onclick="confirmarPaq('${it.id}',false,'${pre}')" ${g?'disabled':''}>${g?'Guardando…':'Confirmar'}</button></div>`;
 }
-function corregirUbicacion(){if(S.actual){S.actual.ts=Date.now();pintarActual();toast('Toca destinatario o rack para corregir '+S.actual.id,'ok');}}
+// Mientras se guarda una confirmación, su botón queda desactivado (evita toques repetidos, H2).
+function marcarGuardando(id,si){if(si)S.guardando[id]=true;else delete S.guardando[id];pintarActual();pintarLista();pintarPend();}
+// Corregir el destinatario de un paquete ya guardado (no se hace con los botones de arriba).
+function selectorDest(it){
+ if(!S.cfg||it.tipo==='duplicado'||it.tipo==='error')return '';
+ const ops=S.cfg.destinatarios.map(d=>`<option value="${esc(d)}" ${d===it.destinatario?'selected':''}>${esc(d)}</option>`).join('');
+ return `<div class="destSel"><span class="meta">Destinatario</span><select onchange="cambiarDest('${it.id}',this.value)">${it.destinatario?'':'<option value="">Sin destinatario</option>'}${ops}</select></div>`;
+}
+function cambiarDest(id,d){
+ run('appActualizar',id,{destinatario:d},S.operador).then(r=>{
+  if(!r.ok){toast(r.error,'err');return;}
+  [S.actual,...S.items].forEach(it=>{if(it&&it.id===id)it.destinatario=r.destinatario;});
+  if(r.conteo&&S.entrega&&r.entrega===S.entrega.id)S.conteo=r.conteo;
+  toast(id+' → '+r.destinatario,'ok');aviso('ok');pintarActual();pintarLista();pintarConteo();foco();
+ }).catch(e=>toast('No se guardó el cambio: '+e.message,'err'));
+}
 function pintarActual(){
  if(menuAbiertoEn('actual')){redibujar.actual=true;return;}redibujar.actual=false;
  const a=S.actual,el=$('actual');if(!a){el.classList.add('hide');return;}
  el.className='card '+clase(a);
  el.innerHTML=`<p class="lbl">Último paquete · ${esc(a.id)} · ${esc(a.fecha||'')}</p><div class="guia">${esc(a.guia)}</div>
-  <div class="meta"><b>${esc(a.paqueteria)}</b> · ${esc(a.estado)}${a.estado==='Inferido'?' ('+Math.round((a.confianza||0)*1000)/10+'%)':''} · ${esc(ubicTxt(a))}</div>
-  ${a.ubicacion==='Bolsa'&&a.bolsa?`<div class="dest">📦 Poner en ${esc(a.bolsa)} · ${esc(a.rack)}</div>`:''}
+  <div class="meta"><b>${esc(nombrePaq(a.paqueteria))}</b> · ${esc(a.estado)}${a.estado==='Inferido'?' ('+Math.round((a.confianza||0)*1000)/10+'%)':''}</div>
+  <div class="dest">${esc(a.destinatario||'Sin destinatario')}</div>
   ${a.estado!=='Confirmado'?selectorPaq(a):''}
-  ${selectorRack(a,'a')}
-  <div class="meta" id="ventanaTxt">${textoVentana(a)}</div>`;
+  ${selectorDest(a)}`;
 }
-// Cuando vence la ventana, la tarjeta cambia al botón "Corregir ubicación".
-function textoVentana(a){return enVentana(a)?'Tocar destinatario o rack ahora corrige este paquete.':`<button class="btn gray" onclick="corregirUbicacion()">Corregir ubicación</button>`;}
-setInterval(()=>{const a=S.actual;if(a&&a.ts&&!a.ventanaVencida&&!enVentana(a)){a.ventanaVencida=true;const v=$('ventanaTxt');if(v)v.innerHTML=textoVentana(a);}
- if(a&&enVentana(a))a.ventanaVencida=false;},1000);
 function confirmarPaq(id,forzar,pre,valor){
+ if(S.guardando[id])return;
  const sel=$('sel_'+pre+'_'+id),p=valor||(sel&&sel.value);if(!p){toast('Elige la paquetería','warn');return;}
- S.elegidas[id]=p;
- run('appActualizar',id,{paqueteria:p,forzar:!!forzar},S.operador).then(r=>{
-  if(r.conflicto){modal(`<h3>¿Confirmar ${esc(p)}?</h3><p>La guía tiene formato de <b>${esc(r.formato.join(' / '))}</b>.</p>
-   <div class="opts"><button onclick="cerrarModal();confirmarPaq('${id}',true,'${pre}',S.elegidas['${id}'])">Sí, es ${esc(p)}</button><button onclick="cerrarModal();foco()">Cancelar</button></div>`,true);return;}
+ S.elegidas[id]=p;marcarGuardando(id,true);
+ run('appActualizar',id,{paqueteria:p,forzar:!!forzar},S.operador).finally(()=>marcarGuardando(id,false)).then(r=>{
+  if(r.conflicto){modal(`<h3>¿Confirmar ${esc(nombrePaq(p))}?</h3><p>La guía tiene formato de <b>${esc(r.formato.join(' / '))}</b>.</p>
+   <div class="opts"><button onclick="cerrarModal();confirmarPaq('${id}',true,'${pre}',S.elegidas['${id}'])">Sí, es ${esc(nombrePaq(p))}</button><button onclick="cerrarModal();foco()">Cancelar</button></div>`,true);return;}
   if(!r.ok){toast(r.error,'err');return;}
   [S.actual,...S.items,...(S.pend||[])].forEach(it=>{if(it&&it.id===id){it.paqueteria=p;it.estado='Confirmado';}});delete S.elegidas[id];
   aviso('ok');pintarActual();pintarLista();pintarPend();foco();
  }).catch(e=>toast('No se guardó: '+e.message,'err'));
 }
 
-// ---- Lista de la sesión ----
-function agregarItem(it){it.k=Date.now()+Math.random();S.items.unshift(it);if(S.items.length>200)S.items.pop();pintarLista();}
+// ---- Lista de la entrega ----
+function agregarItem(it){it.k=Date.now()+Math.random();S.items.unshift(it);if(S.items.length>300)S.items.pop();pintarLista();}
 // Si el operador tiene abierto un menú en la lista o en la tarjeta, se espera a que lo cierre para redibujar.
 function menuAbiertoEn(id){const a=document.activeElement,c=$(id);return !!(a&&a.tagName==='SELECT'&&c&&c.contains(a));}
 let redibujar={lista:false,actual:false};
@@ -320,14 +379,14 @@ document.addEventListener('focusout',ev=>{if(ev.target&&ev.target.tagName==='SEL
  if(redibujar.lista&&!menuAbiertoEn('lista'))pintarLista();if(redibujar.actual&&!menuAbiertoEn('actual'))pintarActual();},0);});
 function pintarLista(){pintarCamUltimos();
  if(menuAbiertoEn('lista')){redibujar.lista=true;return;}redibujar.lista=false;
- $('lista').innerHTML=S.items.map((it,i)=>{
+ $('lista').innerHTML=S.items.map(it=>{
   if(it.tipo==='duplicado')return `<div class="it err"><div class="row"><span class="guia">${esc(it.guia)}</span><b>DUPLICADO</b></div>
-   <div class="meta">Ya registrado${it.original.id?' como '+esc(it.original.id):''}${it.original.fecha?' el '+esc(it.original.fecha):''}${it.original.paqueteria?' · '+esc(it.original.paqueteria):''}${it.original.rack?' · '+esc(it.original.rack):''}</div>
+   <div class="meta">Ya registrado${it.original.id?' como '+esc(it.original.id):''}${it.original.fecha?' el '+esc(it.original.fecha):''}${it.original.paqueteria?' · '+esc(nombrePaq(it.original.paqueteria)):''}</div>
    ${it.hecho?`<div class="meta">${esc(it.hecho)}</div>`:`<div class="acts"><button class="btn gray" onclick="eliminarDup('${it.k}')">Eliminar</button><button class="btn err" onclick="reportarDup('${it.k}')">Reportar</button></div>`}</div>`;
   if(it.tipo==='error')return `<div class="it err"><div class="row"><span class="guia">${esc(it.guia)}</span><b>SIN GUARDAR</b></div><div class="meta">${esc(it.mensaje)}</div>
    <div class="acts"><button class="btn" onclick="reintentar('${it.k}')">Reintentar</button><button class="btn gray" onclick="quitar('${it.k}')">Quitar</button></div></div>`;
   return `<div class="it ${clase(it)}"><div class="row"><span class="guia">${esc(it.guia)}</span><span>${esc(it.id)}</span></div>
-   <div class="meta"><b>${esc(it.paqueteria)}</b> · ${esc(it.estado)} · ${esc(ubicTxt(it))}</div>${it.estado!=='Confirmado'&&it!==S.actual?selectorPaq(it,'s'):''}${it!==S.actual?selectorRack(it,'s'):''}</div>`;
+   <div class="meta"><b>${esc(nombrePaq(it.paqueteria))}</b> · ${esc(it.estado)} · ${esc(it.destinatario||'Sin destinatario')}</div>${it.estado!=='Confirmado'&&it!==S.actual?selectorPaq(it,'s'):''}${it!==S.actual?selectorDest(it):''}</div>`;
  }).join('');
 }
 // Las acciones usan la clave única del elemento (it.k): la posición cambia con cada escaneo nuevo.
@@ -341,49 +400,49 @@ function reportarDup(k){const it=itemDe(k);if(!it)return;
 }
 function enviarReporte(k){const it=itemDe(k),nota=$('nota').value.trim();cerrarModal();if(!it)return;
  run('appReportarDuplicado',it,nota,S.operador).then(()=>{it.hecho='Reportado: '+(nota||'sin nota');pintarLista();foco();}).catch(e=>toast('No se guardó el reporte: '+e.message,'err'));}
-function reintentar(k){const it=sacarItem(k);if(!it)return;pintarLista();S.cola.push(it.job);procesarCola();}
+// Al reintentar se usa la entrega abierta ahora (si la anterior se cerró, la lectura va a la nueva).
+function reintentar(k){if(!S.entrega||S.paso!=='escaneo'){toast('Primero elige la paquetería que llegó','warn');return;}
+ const it=sacarItem(k);if(!it)return;it.job.ctx.entrega=S.entrega.id;pintarLista();S.cola.push(it.job);procesarCola();}
 function quitar(k){sacarItem(k);pintarLista();foco();}
 
-// ---- Pendientes en la hoja ----
-function tab(t){$('tabS').classList.toggle('on',t==='S');$('tabP').classList.toggle('on',t==='P');$('tabR').classList.toggle('on',t==='R');
- $('lista').classList.toggle('hide',t!=='S');$('pend').classList.toggle('hide',t!=='P');$('sinRack').classList.toggle('hide',t!=='R');
- if(t==='R'){$('sinRack').innerHTML='<p class="meta">Cargando…</p>';run('appSinRack').then(p=>{S.sinRack=p;pintarSinRack();}).catch(e=>$('sinRack').innerHTML='<p class="meta">'+esc(e.message)+'</p>');}
+// ---- Pendientes de paquetería en la hoja ----
+function tab(t){$('tabS').classList.toggle('on',t==='S');$('tabP').classList.toggle('on',t==='P');
+ $('lista').classList.toggle('hide',t!=='S');$('pend').classList.toggle('hide',t!=='P');
  if(t==='P'){$('pend').innerHTML='<p class="meta">Cargando…</p>';run('appPendientes').then(p=>{S.pend=p;pintarPend();}).catch(e=>$('pend').innerHTML='<p class="meta">'+esc(e.message)+'</p>');}foco();}
 function pintarPend(){if(!S.pend)return;
- $('pend').innerHTML=S.pend.length?S.pend.map(it=>`<div class="it ${it.estado==='Confirmado'?'ok':'warn'}" style="display:flex;flex-direction:column;border-left:6px solid;padding:8px;margin-bottom:6px;background:#fff;border-radius:6px">
-  <div class="row" style="display:flex;justify-content:space-between"><span class="guia">${esc(it.guia)}</span><span>${esc(it.id)}</span></div>
-  <div class="meta">${esc(it.fecha)} · <b>${esc(it.paqueteria)}</b> · ${esc(it.estado)}${it.formato&&it.formato.length?' · formato '+esc(it.formato.join('/')):''}</div>${it.estado!=='Confirmado'?selectorPaq(it,'p'):''}</div>`).join(''):'<p class="meta">No hay paquetes por confirmar.</p>';}
+ $('pend').innerHTML=S.pend.length?S.pend.map(it=>`<div class="it ${it.estado==='Confirmado'?'ok':'warn'}">
+  <div class="row"><span class="guia">${esc(it.guia)}</span><span>${esc(it.id)}</span></div>
+  <div class="meta">${esc(it.fecha)} · <b>${esc(nombrePaq(it.paqueteria))}</b> · ${esc(it.estado)}${it.formato&&it.formato.length?' · formato '+esc(it.formato.join('/')):''}</div>${it.estado!=='Confirmado'?selectorPaq(it,'p'):''}</div>`).join(''):'<p class="meta">No hay paquetes por confirmar.</p>';}
 
-
-// ---- Rack de paquetes grandes: menú para asignarlo o cambiarlo después de escanear ----
-// Los racks de la paquetería del paquete aparecen primero, marcados con ★.
-function racksSugeridos(it){const m=S.cfg&&S.cfg.mapa;if(!m)return [];return it.racksSugeridos||(m.porPaq[it.paqueteria]||m.otras||[]);}
-function selectorRack(it,pre){
- if(!S.cfg||it.tipo==='duplicado'||it.tipo==='error'||it.destinatario!=='BringGo'||it.ubicacion==='Bolsa')return '';
- const sug=racksSugeridos(it),orden=sug.concat(S.cfg.racks.filter(r=>!sug.includes(r)));
- const ops=orden.map(r=>`<option value="${esc(r)}" ${r===it.rack?'selected':''}>${sug.includes(r)?'★ ':''}${esc(r)}</option>`).join('');
- return `<div class="rackSel"><span class="meta">Rack</span><select onchange="cambiarRack('${it.id}',this.value)"><option value="">Sin rack</option>${ops}</select></div>`;
+// ---- Paso 4: cerrar la entrega con el total que cuenta el sistema ----
+function textoConteo(c){c=c||{};return S.cfg.destinatarios.map(d=>esc(d)+': <b>'+(c[d]||0)+'</b>').join(' · ')+(c.sinDestinatario?' · Sin destinatario: <b>'+c.sinDestinatario+'</b>':'');}
+function pedirCierre(){
+ const n=sinGuardar();
+ if(n){toast('Hay '+n+' lectura(s) sin guardar. Espera a que se guarden o quítalas antes de cerrar.','err');return;}
+ const c=S.conteo||{total:0};
+ modal(`<h3>¿Cerrar ${esc(S.entrega.id)}?</h3><p style="font-size:20px">Total: <b>${c.total||0}</b> paquetes</p><p class="meta">${textoConteo(c)}</p>
+  <div class="opts"><button id="btnCerrar" onclick="cerrarEntrega()">Cerrar entrega</button><button onclick="cerrarModal();foco()">Seguir escaneando</button></div>`,true);
 }
-function cambiarRack(id,rack){
- run('appActualizar',id,{rack,tipo:'Rack',destinatario:'BringGo'},S.operador).then(r=>{
-  if(!r.ok){toast(r.error,'err');return;}
-  [S.actual,...S.items,...(S.sinRack||[])].forEach(it=>{if(it&&it.id===id)Object.assign(it,{rack:r.rack,ubicacion:r.ubicacion,bolsa:r.bolsa});});
-  toast(id+(rack?' → '+rack:' sin rack'),'ok');aviso('ok');pintarActual();pintarLista();pintarSinRack(true);refrescarResumen();foco();
- }).catch(e=>toast('No se guardó el rack: '+e.message,'err'));
+// El servidor cuenta: se cierra con su conteo, sin escribir ningún total.
+let cerrando=false;
+function cerrarEntrega(){
+ const n=sinGuardar();if(n){cerrarModal();toast('Hay '+n+' lectura(s) sin guardar.','err');return;}
+ if(cerrando)return;cerrando=true;const b=$('btnCerrar');if(b){b.disabled=true;b.textContent='Cerrando…';}
+ run('appCerrarEntrega',S.entrega.id,null,n,S.operador).then(r=>{
+  if(r.conteo)S.conteo=r.conteo;
+  if(r.ok){cerrarModal();S.cierre=r;localSet('entrega','');aviso('ok');irA('fin');return;}
+  cerrarModal();toast(r.error||'No se cerró','err');
+ }).catch(e=>{cerrarModal();toast('No se cerró: '+e.message,'err');}).finally(()=>{cerrando=false;});
 }
-function pintarSinRack(conservar){if(!S.sinRack)return;
- const lista=S.sinRack.filter(it=>conservar||!it.rack);
- $('sinRack').innerHTML=lista.length?lista.map(it=>`<div class="it ${it.rack?'ok':'warn'}" style="display:flex;flex-direction:column;border-left:6px solid;padding:8px;margin-bottom:6px;background:#fff;border-radius:6px">
-  <div class="row" style="display:flex;justify-content:space-between"><span class="guia">${esc(it.guia)}</span><span>${esc(it.id)}</span></div>
-  <div class="meta">${esc(it.fecha)} · <b>${esc(it.paqueteria)}</b>${it.rack?' · '+esc(it.rack):''}</div>${selectorRack(it,'r')}</div>`).join(''):'<p class="meta">Todos los paquetes de BringGo tienen rack.</p>';}
 
-// ---- Bolsas ----
-function bolsaLlena(rack){const x=S.resumen.racks[rack]||{};
- if(!x.bolsaAbierta){toast(rack+' no tiene bolsa abierta','warn');return;}
- modal(`<h3>¿${esc(x.bolsaAbierta)} está llena?</h3><p>${x.enBolsaAbierta||0} paquetes. Se cierra y se abre una bolsa nueva frente a ${esc(rack)}.</p>
-  <div class="opts"><button onclick="cerrarBolsa('${escJs(rack)}')">Sí, bolsa llena</button><button onclick="cerrarModal();foco()">Cancelar</button></div>`,true);}
-function cerrarBolsa(rack){cerrarModal();run('appCerrarBolsa',rack,S.operador).then(r=>{toast((r.cerrada?r.cerrada+' cerrada. ':'')+'Nueva: '+r.nueva,'ok');refrescarResumen();foco();}).catch(e=>toast(e.message,'err'));}
-
+// ---- Paso 5: resumen y nuevo escaneo ----
+function pintarFin(){const r=S.cierre,e=S.entrega;if(!r||!e)return;const c=r.conteo||{};
+ $('resumenFin').innerHTML=`<h3 style="margin:0 0 8px">${esc(e.id)} cerrada</h3><p class="meta">${esc(nombrePaq(e.paqueteria))}${e.entrego?' · '+esc(e.entrego):''}</p>
+  <table class="tot">${S.cfg.destinatarios.map(d=>`<tr><td>${esc(d)}</td><td>${c[d]||0}</td></tr>`).join('')}
+  ${c.sinDestinatario?`<tr><td>Sin destinatario</td><td>${c.sinDestinatario}</td></tr>`:''}
+  <tr class="fuerte"><td>Total</td><td>${c.total||0}</td></tr></table>`;}
+function nuevoEscaneo(){S.entrega=null;S.conteo=null;S.cierre=null;S.items=[];S.actual=null;S.vistos={};S.elegidas={};
+ pintarLista();pintarActual();irA('entrega');}
 
 // ---- Escaneo con cámara ----
 // 1) Cámara en vivo (getUserMedia) con lector nativo BarcodeDetector o, si no existe, ZXing.
@@ -533,7 +592,7 @@ function cerrarModal(){$('modal').style.display='none';modalAbierto=false;}
 let toastTimer=null;
 function toast(m,t){$('estadoCola').textContent=m;if(camAbierta)$('camMsg').textContent=m;if(t!=='ok')aviso(t==='err'?'err':'warn');
  clearTimeout(toastTimer);toastTimer=setTimeout(()=>{if(!S.procesando)$('estadoCola').textContent='Listo';},4000);}
-function foco(){if(!camAbierta&&!modalAbierto&&document.activeElement&&document.activeElement.tagName!=='SELECT')$('scan').focus();}
+function foco(){if(S.paso==='escaneo'&&!camAbierta&&!modalAbierto&&document.activeElement&&document.activeElement.tagName!=='SELECT')$('scan').focus();}
 // El lector escribe como teclado: muchos caracteres seguidos (menos de LECTOR_MS entre teclas) y Enter.
 // Si el foco no está en el campo de escaneo (menú abierto, diálogo, nota), esas teclas se capturan aquí
 // para que la lectura no se pierda ni se escriba dentro del menú o de la nota.
