@@ -56,28 +56,34 @@ Revisión de la hoja "Escaneo de Retornos": 418 registros nuevos (R-000419 a R-0
 
 ## Bloque 2. Entregas en el servidor (`apps-script/Entregas.gs`)
 
-**Estado:** Pendiente
+**Estado:** Hecho (08/12/2026). Solo servidor; la pantalla lo usa en el Bloque 3. Falta publicarlo.
 
-- [ ] H4: una etiqueta interna `SF` + 7 dígitos no se toma como guía de paquetería. Qué debe pasar con ella: por definir con Francisco.
-- [ ] Pestaña `Entregas` con una fila por entrega: ID, operador, paquetería o `Cliente / RMA`, nombre de quien lo trajo (opcional, por `textoSeguro`), abierta/cerrada, fechas, conteo por destinatario y total.
-- [ ] `abrirEntrega`, `cerrarEntrega`, `reabrirEntrega` y la consulta del conteo, agregadas a `API_PERMITIDAS`.
-- [ ] Cada escaneo guarda a qué entrega pertenece (columna nueva a la derecha de S).
-- [ ] El conteo por BringGo, Shipping Factory y Shipping Lot lo calcula el servidor y viaja en cada respuesta de escaneo.
-- [ ] No se puede escanear en una entrega cerrada (el servidor lo rechaza).
-- [ ] `cerrarEntrega` recibe cuántas lecturas tiene la pantalla sin guardar y rechaza el cierre si no es 0.
-- [ ] Abrir, cerrar y reabrir van dentro de `LockService` y quedan en `Bitácora`.
+Decisiones de Francisco (08/12/2026):
+- Cerrar con el total: el operador escribe cuántos paquetes entregó el chofer y la app lo compara con lo escaneado.
+- Etiqueta `SF` + 7 dígitos: es una pista de que el paquete es de Shipping Lot.
+
+- [x] H4: una etiqueta `SF` + 7 dígitos no se guarda como guía; el servidor responde `{tipo:'etiqueta', destinatario:'Shipping Lot'}`. La pantalla actual ya cambia a Shipping Lot los paquetes **siguientes** (nunca el anterior). Pruebas: `H4…` (servidor) y `etiqueta SF…` (pantalla).
+- [x] Pestaña `Entregas` (el script la crea si no existe): ID `E-000001`, operador, paquetería o `Cliente / RMA`, quien lo trajo (por `textoSeguro`), estado, apertura, cierre, conteo por destinatario, sin destinatario, escaneados, declarado, diferencia y quién cerró. Los IDs no se reutilizan (`ULTIMA_ENTREGA`).
+- [x] `appAbrirEntrega`, `appEntrega` (consulta con conteo), `appEntregasAbiertas` (para retomar), `appCerrarEntrega` y `appReabrirEntrega`, en `API_PERMITIDAS`.
+- [x] Cada escaneo con `ctx.entrega` guarda su entrega en la columna U de Registro (encabezado "Entrega"). Sin entrega (pantalla anterior) se registra igual que antes.
+- [x] El conteo por BringGo, Shipping Factory, Shipping Lot, sin destinatario y total lo calcula el servidor y viaja en cada respuesta de escaneo, duplicado, reintento y corrección.
+- [x] No se puede escanear en una entrega cerrada ni en una que no existe (`entregaCerrada` / `entregaInvalida`, sin fila nueva). Un reintento con `rid` de una lectura ya guardada sí devuelve su registro.
+- [x] `appCerrarEntrega` recibe cuántas lecturas tiene la pantalla sin guardar y rechaza el cierre si no es 0 (o si no lo manda).
+- [x] `appCerrarEntrega` recibe el total que dijo el chofer y lo compara con lo escaneado; si no coincide responde la diferencia y solo cierra con `forzar`. Se guardan los dos totales y la diferencia. Un reintento del cierre devuelve el cierre ya hecho.
+- [x] Corregir el destinatario de un paquete de una entrega cerrada vuelve a escribir su conteo guardado.
+- [x] Abrir, cerrar y reabrir van dentro de `LockService` y quedan en `Bitácora` (al reabrir se anota el declarado y la diferencia anteriores).
 
 ## Bloque 3. Pantalla del flujo de entregas
 
 **Estado:** Pendiente
 
 - [ ] Paso 1: el operador toca su nombre.
-- [ ] Paso 2: elige la paquetería que llegó, o Cliente (con nombre opcional). En pantalla se lee "Cliente"; se guarda `Cliente / RMA`.
+- [ ] Paso 2: elige la paquetería que llegó, o Cliente (con nombre opcional). Si hay una entrega abierta de ese operador (`appEntregasAbiertas`), ofrece retomarla. En pantalla se lee "Cliente"; se guarda `Cliente / RMA`.
 - [ ] Paso 3: escanea. El conteo por destinatario que se muestra es el que manda el servidor.
 - [ ] Tocar un destinatario cambia solo los siguientes paquetes, nunca el anterior (H1). Corregir un paquete anterior se hace desde su tarjeta o la lista, no con los botones de destinatario.
 - [ ] H5: reducir los paquetes de BringGo sin rack. Cómo (recordatorio, modo Bolsa por defecto, etc.): por definir con Francisco.
 - [ ] Con la ubicación (rack/bolsa) cerrada no se manda rack ni bolsa. Cómo se abre y se cierra la ubicación: por definir con Francisco al empezar el bloque.
-- [ ] Paso 4: cerrar la entrega muestra el total; no se permite con lecturas sin guardar.
+- [ ] Paso 4: el operador escribe el total que dijo el chofer; si no coincide con lo escaneado, se muestra la diferencia y se pide confirmar. No se permite con lecturas sin guardar.
 - [ ] Paso 5: "Nuevo escaneo" empieza otra entrega.
 - [ ] Todo texto de personas se muestra con `esc`/`escJs`.
 - [ ] `npm run test:pantalla` cubre el flujo completo.

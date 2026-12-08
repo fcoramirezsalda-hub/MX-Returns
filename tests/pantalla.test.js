@@ -141,6 +141,19 @@ test('la pestaña "Sin rack" lista los paquetes de BringGo sin rack', async () =
   await pagina.click('#tabS');
 });
 
+test('etiqueta SF: no se guarda y los siguientes paquetes van a Shipping Lot, sin tocar el anterior (H4)', async () => {
+  await pagina.click('#dest button:has-text("BringGo")');
+  await escanear(GUIAS.estafeta);
+  const antes = registro().length;
+  await escanear('SF1234567');
+  assert.equal(registro().length, antes, 'la etiqueta no es una fila');
+  assert.equal(await pagina.evaluate(() => S.destinatario), 'Shipping Lot');
+  assert.equal(filaDeGuia(GUIAS.estafeta)[11], 'BringGo', 'el paquete anterior no cambia');
+  await escanear('1999999999');
+  assert.equal(filaDeGuia('1999999999')[11], 'Shipping Lot');
+  await pagina.click('#dest button:has-text("BringGo")');
+});
+
 test('/hoja muestra lo guardado', async () => {
   const r = await fetch(url + 'hoja');
   assert.equal(r.status, 200);

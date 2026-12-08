@@ -27,7 +27,8 @@ function doGet(e){
 }
 // API para la página publicada fuera de Apps Script (GitHub Pages), donde sí hay cámara en vivo.
 // Recibe {k, fn, args} como texto JSON y responde {ok, r} o {ok:false, error}.
-const API_PERMITIDAS=['appInicio','appResumen','appEscanear','appActualizar','appPendientes','appReportarDuplicado','appDescartarDuplicado','appCerrarBolsa','appSinRack'];
+const API_PERMITIDAS=['appInicio','appResumen','appEscanear','appActualizar','appPendientes','appReportarDuplicado','appDescartarDuplicado','appCerrarBolsa','appSinRack',
+ 'appAbrirEntrega','appEntrega','appEntregasAbiertas','appCerrarEntrega','appReabrirEntrega'];
 function doPost(e){
  const json=o=>ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
  let pedido;
@@ -102,11 +103,15 @@ function resumenRacks(libro){
 }
 
 // ---- Escaneo ----
-// ctx: {operador, destinatario, tipo:'Rack'|'Bolsa', rack}
+// ctx: {operador, destinatario, tipo:'Rack'|'Bolsa', rack, rid, entrega}
+// Sin entrega (pantalla anterior) se registra igual que antes, sin columna U.
 function appEscanear(raw,ctx){
  const lectura=String(raw||''),g=unaSolaGuia(normalizar(lectura));
  if(!g)return {tipo:'vacio'};
+ // Etiqueta SF: no se guarda; avisa que los paquetes siguientes son de Shipping Lot.
+ if(ETIQUETA_SF.test(g))return {tipo:'etiqueta',etiqueta:g,lectura,destinatario:'Shipping Lot'};
  const libro=libroRetornos();
+ const entrega=ctx&&ctx.entrega?String(ctx.entrega):'';
  // cargarDatos solo lee y puede tardar (reconstruye el modelo cada 5 min): se hace antes de tomar el bloqueo.
  const d=cargarDatos(libro),res=identificar(g,d),est=estadoDe(res);
  const rackPedido=ctx&&ctx.rack&&rackValido(libro,ctx.rack)?ctx.rack:'';
@@ -119,14 +124,20 @@ function appEscanear(raw,ctx){
  try{
   if(rid){const previo=CacheService.getScriptCache().get(rid);if(previo)return JSON.parse(previo);}
   const h=libro.getSheetByName('Registro'),u=ultimaFilaGuia(h),k=llaveDuplicado(g);
-  if(u>=2){
-   const filas=h.getRange(2,1,u-1,COL.rid).getDisplayValues();
-   if(ridLectura)for(let i=filas.length-1;i>=0;i--)
-    if(filas[i][COL.rid-1]===ridLectura)return respuestaDeFila(libro,d,i+2,filas[i]);
-   for(let i=0;i<filas.length;i++){
-    if(filas[i][1]&&llaveDuplicado(filas[i][1])===k)
-     return {tipo:'duplicado',guia:g,lectura,clave:k,original:{fila:i+2,id:filas[i][COL.id-1],fecha:filas[i][0],paqueteria:filas[i][2],rack:filas[i][COL.rack-1]}};
-   }
+  const filas=u>=2?h.getRange(2,1,u-1,COL.entrega).getDisplayValues():[];
+  if(ridLectura)for(let i=filas.length-1;i>=0;i--)
+   if(filas[i][COL.rid-1]===ridLectura)return respuestaDeFila(libro,d,i+2,filas[i],filas);
+  // No se escanea en una entrega cerrada ni en una que no existe.
+  if(entrega){
+   const he=hojaEntregas(libro,false),fe=filaEntrega(he,entrega);
+   if(!fe)return {tipo:'entregaInvalida',entrega,guia:g,lectura};
+   const estadoEnt=he.getRange(fe,ENT.estado).getDisplayValue();
+   if(estadoEnt!=='Abierta')return {tipo:'entregaCerrada',entrega,guia:g,lectura};
+  }
+  for(let i=0;i<filas.length;i++){
+   if(filas[i][1]&&llaveDuplicado(filas[i][1])===k)
+    return {tipo:'duplicado',guia:g,lectura,clave:k,original:{fila:i+2,id:filas[i][COL.id-1],fecha:filas[i][0],paqueteria:filas[i][2],rack:filas[i][COL.rack-1],entrega:filas[i][COL.entrega-1]},
+     entrega,conteo:entrega?contarEntrega(filas,entrega):undefined};
   }
   let sugerencia='';
   if(est.estado!=='Confirmado'&&d.modelo){const ml=predecirML(g,d.modelo);if(ml&&ml.puntaje>=0.5&&ml.carrier!=='Por identificar')sugerencia=ml.carrier;}
@@ -147,14 +158,20 @@ function appEscanear(raw,ctx){
   h.getRange(fila,COL.lectura).setNumberFormat('@').setValue(lectura);
   h.getRange(fila,COL.confianza,1,3).setValues([[est.confianza,est.estado,'PDA']]);
   if(ridLectura){
-   if(!h.getRange(1,COL.rid).getDisplayValue())h.getRange(1,COL.rid).setValue('ID de lectura');
+   encabezadoRegistro(h,COL.rid,'ID de lectura');
    h.getRange(fila,COL.rid).setNumberFormat('@').setValue(ridLectura);
   }
+  if(entrega){encabezadoRegistro(h,COL.entrega,'Entrega');h.getRange(fila,COL.entrega).setValue(entrega);}
   SpreadsheetApp.flush();
   const out={tipo:'registrado',id,fila,guia:g,paqueteria:res.carrier,metodo:res.metodo,estado:est.estado,confianza:est.confianza,
    sugerencia,destinatario,sugerenciaDestino:sugerirDestinatario(g,d),rack,ubicacion:tipo,bolsa,
    racksSugeridos:racksDe(mapaRacks(libro),res.carrier),
    formato:paqueteriasPorFormato(g,d),fecha:Utilities.formatDate(ahora,'America/Mexico_City','HH:mm:ss')};
+  if(entrega){
+   // Conteo = filas ya leídas de esta entrega + el paquete que se acaba de guardar.
+   const nueva=[];nueva[1]=g;nueva[COL.destinatario-1]=destinatario;nueva[COL.entrega-1]=entrega;
+   out.entrega=entrega;out.conteo=contarEntrega(filas.concat([nueva]),entrega);
+  }
   if(rid)try{CacheService.getScriptCache().put(rid,JSON.stringify(out),21600);}catch(err){console.log(err);}
   return out;
  }finally{lock.releaseLock();}
@@ -162,7 +179,9 @@ function appEscanear(raw,ctx){
 
 // Respuesta de un reintento cuyo rid ya está en la columna T (la caché se borró o pasaron más de 6 h).
 // Se arma con lo que hay hoy en la fila, igual que la respuesta original de appEscanear.
-function respuestaDeFila(libro,d,fila,f){
+function encabezadoRegistro(h,col,texto){if(!h.getRange(1,col).getDisplayValue())h.getRange(1,col).setValue(texto);}
+function respuestaDeFila(libro,d,fila,f,filas){
+ const entrega=f[COL.entrega-1]||'';
  const g=f[COL.guia-1],paq=f[COL.paqueteria-1],estado=f[COL.estado-1];
  let sugerencia='';
  if(estado!=='Confirmado'&&d.modelo){const ml=predecirML(normalizar(g),d.modelo);if(ml&&ml.puntaje>=0.5&&ml.carrier!=='Por identificar')sugerencia=ml.carrier;}
@@ -171,7 +190,8 @@ function respuestaDeFila(libro,d,fila,f){
   confianza:f[COL.confianza-1]===''||isNaN(conf)?'':(conf>1?conf/100:conf),
   sugerencia,destinatario:f[COL.destinatario-1],sugerenciaDestino:sugerirDestinatario(g,d),rack:f[COL.rack-1],
   ubicacion:f[COL.tipo-1],bolsa:f[COL.bolsa-1],racksSugeridos:racksDe(mapaRacks(libro),paq),
-  formato:paqueteriasPorFormato(g,d),fecha:(/\d{1,2}:\d{2}:\d{2}/.exec(f[COL.fecha-1])||[''])[0],reintento:true};
+  formato:paqueteriasPorFormato(g,d),fecha:(/\d{1,2}:\d{2}:\d{2}/.exec(f[COL.fecha-1])||[''])[0],reintento:true,
+  entrega:entrega||undefined,conteo:entrega?contarEntrega(filas,entrega):undefined};
 }
 
 // ---- Cambios a un paquete ya registrado ----
@@ -187,8 +207,8 @@ function appActualizar(id,cambios,operador){
  try{
   const h=libro.getSheetByName('Registro'),fila=filaDeId(h,id);
   if(!fila)return {ok:false,error:'No se encontró el registro '+id};
-  const actual=h.getRange(fila,1,1,COL.origen).getDisplayValues()[0],g=actual[COL.guia-1];
-  const out={ok:true,id};
+  const actual=h.getRange(fila,1,1,COL.entrega).getDisplayValues()[0],g=actual[COL.guia-1],entrega=actual[COL.entrega-1];
+  const out={ok:true,id},antesDest=actual[COL.destinatario-1];
   if(cambios.paqueteria){
    const p=cambios.paqueteria;
    if(!OPCIONES.slice(0,-1).includes(p))return {ok:false,error:'Paquetería no válida'};
@@ -220,6 +240,12 @@ function appActualizar(id,cambios,operador){
    Object.assign(out,{destinatario:dest,rack,ubicacion:tipo,bolsa});
   }
   SpreadsheetApp.flush();
+  if(entrega){
+   // El conteo de la entrega cambia si cambió el destinatario. Si ya está cerrada, se reescribe su conteo guardado.
+   out.entrega=entrega;out.conteo=conteoEntrega(libro,entrega);
+   const he=hojaEntregas(libro,false),fe=filaEntrega(he,entrega);
+   if(fe&&he.getRange(fe,ENT.estado).getDisplayValue()==='Cerrada'&&out.destinatario!==undefined&&out.destinatario!==antesDest){guardarConteo(he,fe,out.conteo);SpreadsheetApp.flush();}
+  }
   return out;
  }finally{lock.releaseLock();if(reentrenar)programarReentreno();}
 }

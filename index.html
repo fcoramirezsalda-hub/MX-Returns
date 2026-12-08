@@ -266,6 +266,9 @@ async function procesarCola(){
    if(r.tipo==='registrado'){r.ts=Date.now();S.vistos[clave]=r;S.actual=r;S.n++;agregarItem(r);aviso(r.estado==='Confirmado'?'ok':'warn');pintarActual();
     if(r.sugerenciaDestino&&r.sugerenciaDestino!==r.destinatario)toast('La referencia indica '+r.sugerenciaDestino+'. Toca el botón marcado si aplica.','warn');}
    else if(r.tipo==='duplicado'){S.vistos[clave]=r.original;agregarItem(r);aviso('err');}
+   // Etiqueta SF (Shipping Lot): no es guía. Cambia el destinatario de los paquetes siguientes, nunca el anterior.
+   else if(r.tipo==='etiqueta'){delete S.vistos[clave];S.destinatario=r.destinatario;localSet('dest',r.destinatario);pintarContexto();
+    toast('Etiqueta '+r.etiqueta+': los siguientes paquetes van a '+r.destinatario,'warn');}
   }catch(e){const clave=claveLocal(job.raw);delete S.vistos[clave];
    // Una lectura repetida mientras este envío estaba pendiente se mostró como DUPLICADO, pero el original
    // no se guardó: se quita esa tarjeta. Queda solo "SIN GUARDAR" con su botón Reintentar.
