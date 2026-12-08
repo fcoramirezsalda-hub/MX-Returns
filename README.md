@@ -1,26 +1,37 @@
-# Escaneo de retornos (PDA)
+# MX-Returns: escáner de retornos
 
-Pantalla de recepción de retornos de paqueterías para el almacén. Es la misma pantalla de la app de Apps Script, publicada aquí con GitHub Pages para poder usar la **cámara en vivo** del teléfono. Google bloquea la cámara en vivo dentro de Apps Script.
+App web para teléfono/PDA con la que la bodega registra los retornos que entregan las paqueterías. Todo se guarda en la hoja de Google "Escaneo de Retornos".
 
-La página no guarda datos. Cada escaneo se envía a la hoja de cálculo por medio de la aplicación web de Apps Script (`doPost`), protegida con un código de acceso.
+- **Pantalla:** `apps-script/Index.html`. Se publica en GitHub Pages (`index.html` de la raíz), donde el teléfono puede usar la cámara en vivo.
+- **Servidor:** el proyecto de Apps Script "Escaneo Retornos — Eyoyo" (`apps-script/*.gs`). La pantalla le habla por `doPost` con un código de acceso.
 
-## Configurar un teléfono o PDA
+El plan de trabajo está en [`docs/BLOQUES.md`](docs/BLOQUES.md) y las reglas del proyecto en [`CLAUDE.md`](CLAUDE.md).
 
-1. El responsable comparte el **enlace de configuración** (ver abajo).
-2. Ábrelo en Chrome. La página guarda la conexión en el teléfono y quita los datos de la barra de direcciones.
+## Comandos
+
+| Comando | Qué hace |
+|---|---|
+| `npm test` | Pruebas del servidor sobre una hoja simulada. No requiere instalar nada (Node 20 o superior). |
+| `npm run demo` | App completa en http://localhost:8123 con datos inventados. `/hoja` muestra lo guardado. |
+| `npm run pagina` | Genera `index.html` (raíz) desde `apps-script/Index.html`. |
+| `npm run test:pantalla` | Flujo en un teléfono simulado. Antes: `npm install` y `npx playwright install chromium`. |
+
+## Publicar
+
+Solo cuando Francisco lo pida. **Siempre va primero el servidor**: el servidor nuevo acepta la pantalla anterior, pero no al revés.
+
+1. `npm test` y `npm run test:pantalla` pasan.
+2. **Servidor.** Con clasp: `npx @google/clasp login` (una vez) y `npx @google/clasp push`. Sin clasp: en el proyecto de Apps Script, pegar cada archivo de `apps-script/` sobre el suyo y guardar.
+3. En Apps Script: **Implementar → Administrar implementaciones → ✏️ → Versión: Nueva versión → Implementar**. La URL `/exec` no cambia.
+4. **Pantalla.** `npm run pagina`, hacer commit y subir la rama a `app-recepcion` y a `gh-pages` (GitHub Pages publica desde `gh-pages`).
+5. Recargar la página en los teléfonos.
+
+## Configurar un teléfono
+
+1. Abrir **https://fcoramirezsalda-hub.github.io/MX-Returns/** en Chrome.
+2. En "Conectar con la hoja", escribir la URL de la app (Implementar → Administrar implementaciones; termina en `/exec`) y el código de acceso (función `configurarAcceso` en el editor, o `TOKEN_APP` en Propiedades del script).
 3. Menú ⋮ → **Agregar a pantalla principal**.
-4. Toca 📷 y luego **Permitir** cuando pida la cámara.
 
-Si la página pide **Conectar con la hoja**, escribe la URL de la app (termina en `/exec`) y el código de acceso.
-
-## Enlace de configuración
-
-```
-https://fcoramirezsalda-hub.github.io/MX-Returns/#api=<URL de la app /exec>&k=<código de acceso>
-```
-
-La URL `/exec` y el código **no se guardan en este repositorio**: viajan solo en el enlace (después de `#`, que el navegador no envía a GitHub) y quedan en el teléfono.
-
-## Actualizar la pantalla
-
-`index.html` es una copia de `Index.html` del proyecto de Apps Script. Si cambia la pantalla, reemplaza `index.html` aquí y en Apps Script con el mismo archivo.
+También sirve un enlace de configuración, que se manda solo por mensaje privado:
+`https://fcoramirezsalda-hub.github.io/MX-Returns/#api=<URL /exec>&k=<código>`.
+La URL y el código no se guardan en este repositorio.

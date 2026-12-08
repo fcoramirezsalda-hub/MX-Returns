@@ -1,0 +1,18 @@
+{
+  "name": "mx-returns",
+  "private": true,
+  "description": "Escáner de retornos de paqueterías para la bodega. Guarda en la hoja de Google \"Escaneo de Retornos\".",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test tests/servidor.test.js && node scripts/pagina.js --revisar",
+    "demo": "node scripts/demo.js",
+    "pagina": "node scripts/pagina.js",
+    "test:pantalla": "node --test tests/pantalla.test.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
