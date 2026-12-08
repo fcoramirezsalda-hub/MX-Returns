@@ -56,22 +56,25 @@ Revisión de la hoja "Escaneo de Retornos": 418 registros nuevos (R-000419 a R-0
 
 ## Bloque 2. Entregas en el servidor (`apps-script/Entregas.gs`)
 
-**Estado:** Hecho (08/12/2026). Solo servidor; la pantalla lo usa en el Bloque 3. Falta publicarlo.
+**Estado:** Hecho (08/12/2026). Falta publicarlo.
 
 Decisiones de Francisco (08/12/2026):
-- ~~Cerrar con el total: el operador escribe cuántos paquetes entregó el chofer y la app lo compara con lo escaneado.~~ Cambiado el 08/12/2026: **el total lo cuenta el sistema**; el operador no escribe ningún número.
+- **El total de la entrega lo cuenta el sistema**; el operador no escribe ningún número.
+- **No se agrega ninguna pestaña** a "Escaneo de Retornos": los escaneos se guardan en Registro.
 - Etiqueta `SF` + 7 dígitos: es una pista de que el paquete es de Shipping Lot.
 
-- [x] H4: una etiqueta `SF` + 7 dígitos no se guarda como guía; el servidor responde `{tipo:'etiqueta', destinatario:'Shipping Lot'}`. La pantalla actual ya cambia a Shipping Lot los paquetes **siguientes** (nunca el anterior). Pruebas: `H4…` (servidor) y `etiqueta SF…` (pantalla).
-- [x] Pestaña `Entregas` (el script la crea si no existe): ID `E-000001`, operador, paquetería o `Cliente / RMA`, quien lo trajo (por `textoSeguro`), estado, apertura, cierre, conteo por destinatario, sin destinatario, escaneados, declarado, diferencia y quién cerró. Los IDs no se reutilizan (`ULTIMA_ENTREGA`).
-- [x] `appAbrirEntrega`, `appEntrega` (consulta con conteo), `appEntregasAbiertas` (para retomar), `appCerrarEntrega` y `appReabrirEntrega`, en `API_PERMITIDAS`.
-- [x] Cada escaneo con `ctx.entrega` guarda su entrega en la columna U de Registro (encabezado "Entrega"). Sin entrega (pantalla anterior) se registra igual que antes.
-- [x] El conteo por BringGo, Shipping Factory, Shipping Lot, sin destinatario y total lo calcula el servidor y viaja en cada respuesta de escaneo, duplicado, reintento y corrección.
-- [x] No se puede escanear en una entrega cerrada ni en una que no existe (`entregaCerrada` / `entregaInvalida`, sin fila nueva). Un reintento con `rid` de una lectura ya guardada sí devuelve su registro.
-- [x] `appCerrarEntrega` recibe cuántas lecturas tiene la pantalla sin guardar y rechaza el cierre si no es 0 (o si no lo manda).
-- [x] `appCerrarEntrega` cierra con el conteo del sistema (columna Escaneados). El total declarado es opcional (la pantalla no lo manda): si llega y no coincide, responde la diferencia y solo cierra con `forzar`. Un reintento del cierre devuelve el cierre ya hecho.
-- [x] Corregir el destinatario de un paquete de una entrega cerrada vuelve a escribir su conteo guardado.
-- [x] Abrir, cerrar y reabrir van dentro de `LockService` y quedan en `Bitácora` (al reabrir se anota el declarado y la diferencia anteriores).
+Dónde queda cada cosa:
+- **Registro**: cada paquete guarda su entrega en la columna U ("Entrega", `E-000001`) y con qué llegó en la V ("Llegó con": la paquetería, o `Cliente / RMA · nombre`). El script escribe los encabezados la primera vez.
+- **Bitácora**: apertura, cierre (con el conteo, ej. "Total 12 (BringGo 7, Shipping Factory 3, Shipping Lot 2)") y reapertura.
+- **Propiedades del script** (no es una hoja): el estado de cada entrega (`ENTREGA_<id>`: abierta o cerrada). Las cerradas hace más de 45 días se borran solas; siguen en Registro y Bitácora.
+
+- [x] H4: una etiqueta `SF` + 7 dígitos no se guarda como guía; el servidor responde `{tipo:'etiqueta', destinatario:'Shipping Lot'}` y la pantalla cambia a Shipping Lot los paquetes **siguientes**.
+- [x] `appAbrirEntrega`, `appEntrega` (consulta con conteo), `appEntregasAbiertas` (para retomar), `appCerrarEntrega` y `appReabrirEntrega`, en `API_PERMITIDAS`. IDs `E-000001` sin reutilizar (`ULTIMA_ENTREGA`).
+- [x] El conteo por BringGo, Shipping Factory, Shipping Lot, sin destinatario y total lo calcula el servidor desde Registro y viaja en cada respuesta de escaneo, duplicado, reintento y corrección.
+- [x] No se puede escanear en una entrega cerrada ni en una que no existe (`entregaCerrada` / `entregaInvalida`, sin fila nueva).
+- [x] `appCerrarEntrega` cierra con el conteo del sistema y rechaza el cierre si la pantalla tiene lecturas sin guardar. (Acepta un total declarado opcional que la pantalla no usa hoy.) Un reintento del cierre devuelve el cierre ya hecho.
+- [x] Abrir, cerrar y reabrir van dentro de `LockService` y quedan en `Bitácora`.
+- [x] El nombre de quien lo trajo se guarda limpio (`textoLimpio`) y pasa por `textoSeguro` al escribirse en la hoja.
 
 ## Bloque 3. Pantalla del flujo de entregas
 

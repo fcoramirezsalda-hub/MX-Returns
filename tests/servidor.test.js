@@ -235,142 +235,134 @@ test('una lectura con la misma guía pegada dos veces se guarda como una sola gu
   assert.equal(e.ctx.unaSolaGuia('12341234'), '12341234', 'mitades cortas no se tocan');
 });
 
-// ---- Bloque 2: entregas ----
+// ---- Bloque 2: entregas (sin pestaña: Registro U/V + Propiedades del script + Bitácora) ----
 const abrir = (e, paq = 'DHL', entrego = '') => e.ctx.appAbrirEntrega('Operador Uno', paq, entrego);
-const enEntrega = (id, dest = 'BringGo', extra = {}) => Object.assign({ operador: 'Operador Uno', destinatario: dest, tipo: 'Rack', rack: '', entrega: id }, extra);
+const enEntrega = (id, dest = 'BringGo', extra = {}) => Object.assign({ operador: 'Operador Uno', destinatario: dest, entrega: id }, extra);
 const plano = x => JSON.parse(JSON.stringify(x)); // objetos del contexto vm → objetos normales
-const filaEnt = (e, id) => e.hojas.Entregas.datos.find(f => f && f[0] === id);
+const ent = (e, id) => JSON.parse(e.props['ENTREGA_' + id]);
+const bitacora = (e, id) => e.hojas['Bitácora'].datos.filter(r => r && r[1] === id);
 
-test('abrir entrega: crea la pestaña, IDs E-000001 sin repetir y queda en Bitácora', () => {
+test('abrir entrega: no crea pestañas, IDs E-000001 sin repetir y queda en Bitácora', () => {
   const e = crearEntorno();
+  const pestañas = Object.keys(e.hojas).length;
   const a = abrir(e, 'Cliente / RMA', '  =Cliente X ');
   assert.equal(a.ok, true);
   assert.equal(a.id, 'E-000001');
-  assert.deepEqual(e.hojas.Entregas.datos[0].slice(0, 5), ['ID', 'Operador', 'Paquetería', 'Entregó', 'Estado']);
-  const f = filaEnt(e, a.id);
-  assert.equal(f[2], 'Cliente / RMA');
-  assert.equal(f[3], '=Cliente X', 'el nombre pasa por textoSeguro (se guarda como texto)');
-  assert.equal(f[4], 'Abierta');
+  assert.equal(Object.keys(e.hojas).length, pestañas, 'no se agrega ninguna pestaña');
+  assert.equal(ent(e, a.id).paqueteria, 'Cliente / RMA');
+  assert.equal(ent(e, a.id).entrego, '=Cliente X', 'el nombre se guarda limpio');
+  const x = e.ctx.appEscanear(GUIAS.dhl, enEntrega(a.id));
+  assert.equal(celda(e, x.id, 22), 'Cliente / RMA · =Cliente X', 'en la hoja queda como texto');
+  assert.equal(ent(e, a.id).estado, 'Abierta');
   assert.equal(abrir(e).id, 'E-000002');
   assert.equal(abrir(e, 'Por identificar').ok, false);
   assert.equal(abrir(e, 'Inventada').ok, false);
-  assert.ok(e.hojas['Bitácora'].datos.some(r => r && r[1] === a.id && r[5] === 'Abierta'));
+  assert.ok(bitacora(e, a.id).some(r => r[5] === 'Abierta'));
   assert.deepEqual(plano(e.ctx.appEntregasAbiertas().map(x => x.id)), ['E-000001', 'E-000002']);
 });
 
-test('cada escaneo guarda su entrega en U y el conteo por destinatario lo da el servidor', () => {
+test('cada escaneo guarda en Registro su entrega (U) y con qué llegó (V); el conteo lo da el servidor', () => {
   const e = crearEntorno();
   const { id } = abrir(e);
   const a = e.ctx.appEscanear(GUIAS.dhl, enEntrega(id, 'BringGo'));
   assert.equal(celda(e, a.id, 21), id);
+  assert.equal(celda(e, a.id, 22), 'DHL');
   assert.equal(e.hojas.Registro.celda(1, 21), 'Entrega');
+  assert.equal(e.hojas.Registro.celda(1, 22), 'Llegó con');
   assert.deepEqual(plano(a.conteo), { BringGo: 1, 'Shipping Factory': 0, 'Shipping Lot': 0, sinDestinatario: 0, total: 1 });
   e.ctx.appEscanear(GUIAS.jt, enEntrega(id, 'Shipping Lot'));
   const c = e.ctx.appEscanear(GUIAS.estafeta, enEntrega(id, 'Shipping Factory'));
   assert.deepEqual(plano(c.conteo), { BringGo: 1, 'Shipping Factory': 1, 'Shipping Lot': 1, sinDestinatario: 0, total: 3 });
-  // Un duplicado no suma.
   const d = e.ctx.appEscanear(GUIAS.dhl, enEntrega(id));
   assert.equal(d.tipo, 'duplicado');
-  assert.equal(d.conteo.total, 3);
-  // Corregir el destinatario de un paquete cambia el conteo.
+  assert.equal(d.conteo.total, 3, 'un duplicado no suma');
   const r = e.ctx.appActualizar(a.id, { destinatario: 'Shipping Lot' }, 'Operador Uno');
   assert.equal(r.conteo['Shipping Lot'], 2);
   assert.equal(r.conteo.BringGo, 0);
   assert.equal(e.ctx.appEntrega(id).conteo.total, 3);
-  // Otra entrega cuenta aparte; sin entrega (pantalla anterior) no escribe U.
   const otra = abrir(e);
   assert.equal(e.ctx.appEscanear(GUIAS.paqueteexpress, enEntrega(otra.id)).conteo.total, 1);
   const vieja = e.ctx.appEscanear(GUIAS.fedex, rack(''));
   assert.equal(celda(e, vieja.id, 21) ?? '', '');
   assert.equal(vieja.conteo, undefined);
+  const cli = abrir(e, 'Cliente / RMA', 'Persona Prueba');
+  const x = e.ctx.appEscanear('AA999999999MX', enEntrega(cli.id));
+  assert.equal(celda(e, x.id, 22), 'Cliente / RMA · Persona Prueba');
 });
 
 test('no se escanea en una entrega cerrada ni en una que no existe', () => {
   const e = crearEntorno();
   const { id } = abrir(e);
   e.ctx.appEscanear(GUIAS.dhl, enEntrega(id));
-  assert.equal(e.ctx.appCerrarEntrega(id, 1, 0, 'Operador Uno').ok, true);
+  assert.equal(e.ctx.appCerrarEntrega(id, null, 0, 'Operador Uno').ok, true);
   const filas = e.hojas.Registro.getLastRow();
   assert.equal(e.ctx.appEscanear(GUIAS.jt, enEntrega(id)).tipo, 'entregaCerrada');
   assert.equal(e.ctx.appEscanear(GUIAS.jt, enEntrega('E-999999')).tipo, 'entregaInvalida');
+  assert.equal(e.ctx.appEscanear(GUIAS.jt, enEntrega('ENTREGA_X')).tipo, 'entregaInvalida');
   assert.equal(e.hojas.Registro.getLastRow(), filas, 'no se creó ninguna fila');
 });
 
-test('cerrar: rechaza lecturas sin guardar y compara el total del chofer con lo escaneado', () => {
+test('cerrar: el sistema cuenta; rechaza lecturas sin guardar y deja el conteo en Bitácora', () => {
   const e = crearEntorno();
   const { id } = abrir(e);
   e.ctx.appEscanear(GUIAS.dhl, enEntrega(id, 'BringGo'));
   e.ctx.appEscanear(GUIAS.jt, enEntrega(id, 'Shipping Lot'));
-  assert.match(e.ctx.appCerrarEntrega(id, 2, 1, 'Operador Uno').error, /sin guardar/);
-  assert.equal(e.ctx.appCerrarEntrega(id, 2, undefined, 'Operador Uno').ok, false, 'sin el dato de lecturas pendientes no cierra');
-  assert.equal(e.ctx.appCerrarEntrega(id, -1, 0, 'Operador Uno').ok, false);
-  // El chofer dijo 3 y se escanearon 2: avisa la diferencia y no cierra.
-  const dif = e.ctx.appCerrarEntrega(id, 3, 0, 'Operador Uno');
-  assert.equal(dif.ok, false);
-  assert.equal(dif.diferencia, 1);
-  assert.equal(dif.conteo.total, 2);
-  assert.equal(filaEnt(e, id)[4], 'Abierta');
-  // El operador confirma la diferencia: cierra y guarda los dos totales.
-  const c = e.ctx.appCerrarEntrega(id, 3, 0, 'Operador Uno', true);
-  assert.equal(c.ok, true);
-  const f = filaEnt(e, id);
-  assert.equal(f[4], 'Cerrada');
-  assert.deepEqual(f.slice(7, 15), [1, 0, 1, 0, 2, 3, 1, 'Operador Uno']);
-  assert.ok(e.hojas['Bitácora'].datos.some(r => r && r[1] === id && r[5] === 'Cerrada' && /diferencia 1/.test(r[7])));
-  // Reintento del cierre: devuelve el mismo cierre.
-  const otra = e.ctx.appCerrarEntrega(id, 3, 0, 'Operador Uno', true);
-  assert.equal(otra.yaCerrada, true);
-  assert.equal(otra.diferencia, 1);
-});
-
-test('cerrar sin total declarado: el sistema cuenta y cierra con su conteo', () => {
-  const e = crearEntorno();
-  const { id } = abrir(e);
-  e.ctx.appEscanear(GUIAS.dhl, enEntrega(id, 'BringGo'));
-  e.ctx.appEscanear(GUIAS.jt, enEntrega(id, 'Shipping Lot'));
-  assert.equal(e.ctx.appCerrarEntrega(id, null, 1, 'Operador Uno').ok, false, 'con lecturas sin guardar no cierra');
+  assert.match(e.ctx.appCerrarEntrega(id, null, 1, 'Operador Uno').error, /sin guardar/);
+  assert.equal(e.ctx.appCerrarEntrega(id, null, undefined, 'Operador Uno').ok, false, 'sin el dato de lecturas pendientes no cierra');
   const c = e.ctx.appCerrarEntrega(id, null, 0, 'Operador Uno');
   assert.equal(c.ok, true);
   assert.equal(c.conteo.total, 2);
-  const f = filaEnt(e, id);
-  assert.equal(f[4], 'Cerrada');
-  assert.equal(f[11], 2);
-  assert.equal(f[12] ?? '', '', 'sin declarado');
-  assert.equal(f[13] ?? '', '', 'sin diferencia');
-  assert.ok(e.hojas['Bitácora'].datos.some(r => r && r[1] === id && r[7] === 'Escaneados 2'));
-  e.ctx.appReabrirEntrega(id, 'Operador Uno');
-  assert.ok(e.hojas['Bitácora'].datos.some(r => r && r[1] === id && r[7] === 'Reabierta'));
+  assert.equal(ent(e, id).estado, 'Cerrada');
+  assert.ok(bitacora(e, id).some(r => r[5] === 'Cerrada' && r[7] === 'Total 2 (BringGo 1, Shipping Factory 0, Shipping Lot 1)'));
+  const otra = e.ctx.appCerrarEntrega(id, null, 0, 'Operador Uno');
+  assert.equal(otra.yaCerrada, true, 'un reintento devuelve el cierre ya hecho');
+  assert.equal(otra.conteo.total, 2);
 });
 
-test('cerrar con el total exacto no pide confirmación', () => {
+test('cerrar con un total declarado (opcional) que no coincide pide confirmar', () => {
   const e = crearEntorno();
   const { id } = abrir(e);
   e.ctx.appEscanear(GUIAS.dhl, enEntrega(id));
-  const c = e.ctx.appCerrarEntrega(id, 1, 0, 'Operador Uno');
-  assert.equal(c.ok, true);
-  assert.equal(c.diferencia, 0);
+  assert.equal(e.ctx.appCerrarEntrega(id, -1, 0, 'Operador Uno').ok, false);
+  const dif = e.ctx.appCerrarEntrega(id, 3, 0, 'Operador Uno');
+  assert.equal(dif.ok, false);
+  assert.equal(dif.diferencia, 2);
+  assert.equal(ent(e, id).estado, 'Abierta');
+  assert.equal(e.ctx.appCerrarEntrega(id, 3, 0, 'Operador Uno', true).ok, true);
+  assert.ok(bitacora(e, id).some(r => /declarado 3, diferencia 2 confirmada/.test(r[7])));
 });
 
-test('reabrir permite escanear otra vez; corregir en una cerrada actualiza su conteo guardado', () => {
+test('reabrir permite escanear otra vez y queda en Bitácora', () => {
   const e = crearEntorno();
   const { id } = abrir(e);
-  const a = e.ctx.appEscanear(GUIAS.dhl, enEntrega(id, 'BringGo'));
-  e.ctx.appCerrarEntrega(id, 1, 0, 'Operador Uno');
-  e.ctx.appActualizar(a.id, { destinatario: 'Shipping Factory' }, 'Operador Uno');
-  assert.deepEqual(filaEnt(e, id).slice(7, 12), [0, 1, 0, 0, 1]);
+  e.ctx.appEscanear(GUIAS.dhl, enEntrega(id, 'BringGo'));
+  e.ctx.appCerrarEntrega(id, null, 0, 'Operador Uno');
   const r = e.ctx.appReabrirEntrega(id, 'Operador Uno', 'Faltó un paquete');
   assert.equal(r.estado, 'Abierta');
-  assert.equal(filaEnt(e, id)[12] ?? '', '', 'se borra el total declarado anterior');
-  assert.ok(e.hojas['Bitácora'].datos.some(x => x && x[1] === id && x[5] === 'Abierta' && /Faltó un paquete/.test(x[7])));
+  assert.ok(bitacora(e, id).some(x => x[5] === 'Abierta' && x[7] === 'Faltó un paquete'));
   assert.equal(e.ctx.appEscanear(GUIAS.jt, enEntrega(id)).tipo, 'registrado');
-  assert.equal(e.ctx.appCerrarEntrega(id, 2, 0, 'Operador Uno').ok, true);
+  assert.equal(e.ctx.appCerrarEntrega(id, null, 0, 'Operador Uno').conteo.total, 2);
+});
+
+test('las entregas cerradas viejas se borran de Propiedades al abrir otra', () => {
+  const e = crearEntorno();
+  const { id } = abrir(e);
+  e.ctx.appCerrarEntrega(id, null, 0, 'Operador Uno');
+  const vieja = ent(e, id);
+  vieja.cierre = new Date(Date.now() - 60 * 864e5).toISOString();
+  e.props['ENTREGA_' + id] = JSON.stringify(vieja);
+  const abierta = abrir(e);
+  abrir(e);
+  assert.equal(e.props['ENTREGA_' + id], undefined);
+  assert.ok(e.props['ENTREGA_' + abierta.id], 'las abiertas no se borran');
+  assert.equal(abrir(e).id, 'E-000004', 'el ID no se reutiliza');
 });
 
 test('abrir, cerrar y reabrir van dentro de LockService', () => {
   const e = crearEntorno();
   const antes = e.bloqueos;
   const { id } = abrir(e);
-  e.ctx.appCerrarEntrega(id, 0, 0, 'Operador Uno');
+  e.ctx.appCerrarEntrega(id, null, 0, 'Operador Uno');
   e.ctx.appReabrirEntrega(id, 'Operador Uno');
   assert.equal(e.bloqueos - antes, 3);
 });
@@ -394,7 +386,6 @@ test('H4: la etiqueta SF no se guarda como guía y avisa que es de Shipping Lot'
   assert.equal(r.destinatario, 'Shipping Lot');
   assert.equal(r.etiqueta, 'SF1234567');
   assert.equal(e.hojas.Registro.getLastRow(), filas);
-  // Otros textos con SF no son etiqueta.
   assert.notEqual(e.ctx.appEscanear('SF12345678', rack('')).tipo, 'etiqueta');
 });
 

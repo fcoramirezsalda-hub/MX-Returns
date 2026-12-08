@@ -138,7 +138,6 @@ function datosBase() {
     'Referencia Process': [['Guía', 'Paquetería reconocida', 'Fuente']],
     Reglas: REGLAS,
     'Modelo ML': [],
-    Entregas: [],
   };
 }
 
@@ -179,6 +178,7 @@ function crearEntorno(opciones = {}) {
       getProperty: k => props[k] ?? null,
       setProperty: (k, v) => { props[k] = String(v); },
       deleteProperty: k => { delete props[k]; },
+      getProperties: () => Object.assign({}, props),
     }) },
     Utilities: {
       formatDate: (d, _tz, f) => f.replace('yyyy', d.getFullYear()).replace('MM', pad(d.getMonth() + 1)).replace('dd', pad(d.getDate()))
@@ -215,7 +215,7 @@ function crearEntorno(opciones = {}) {
       const r = ctx.doPost({ postData: { contents: JSON.stringify({ k: props.TOKEN_APP, fn, args }) } });
       return JSON.parse(r.texto);
     },
-    filas(nombre) { return hojas[nombre].getRange(1, 1, Math.max(1, hojas[nombre].getLastRow()), 21).getDisplayValues(); },
+    filas(nombre) { return hojas[nombre].getRange(1, 1, Math.max(1, hojas[nombre].getLastRow()), 22).getDisplayValues(); },
   };
 }
 

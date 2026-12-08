@@ -16,7 +16,7 @@ El detalle, el estado y los criterios de cada bloque están en `docs/BLOQUES.md`
 
 - `apps-script/Código.gs`: identificación de paquetería, duplicados, IDs, bitácora, modelo ML. Aquí está `COL` (columnas de Registro).
 - `apps-script/App.gs`: acceso, `doPost`, escaneo, correcciones, racks y bolsas.
-- `apps-script/Entregas.gs`: abrir, contar, cerrar y reabrir entregas.
+- `apps-script/Entregas.gs`: abrir, contar, cerrar y reabrir entregas (estado en Propiedades del script; sin pestaña propia).
 - `apps-script/Index.html`: toda la pantalla (HTML, CSS y JS, sin compilar).
 - `index.html` (raíz): copia para GitHub Pages. No se edita; se genera con `npm run pagina`.
 - `tests/hoja-simulada.js`: imita Google Sheets en memoria para correr el código real.

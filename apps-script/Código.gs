@@ -3,8 +3,8 @@ const OPCIONES=['FedEx','Estafeta','PaqueteExpress','J&T','iMile','DHL','Correos
 const CACHE_MODELO='RETORNOS_ML_V4';
 // Columnas de Registro (1 = A). D, G, I y P son fórmulas: el script nunca escribe en ellas.
 // rid (T): identificador de la lectura que mandó el teléfono; evita filas repetidas en un reintento.
-// entrega (U): ID de la entrega (E-000001) a la que pertenece el paquete.
-const COL={fecha:1,guia:2,paqueteria:3,operador:5,observaciones:6,metodo:8,rack:10,id:11,destinatario:12,tipo:13,bolsa:14,lectura:15,confianza:17,estado:18,origen:19,rid:20,entrega:21};
+// entrega (U): ID de la entrega (E-000001) a la que pertenece el paquete. llego (V): paquetería de la entrega o "Cliente / RMA · nombre".
+const COL={fecha:1,guia:2,paqueteria:3,operador:5,observaciones:6,metodo:8,rack:10,id:11,destinatario:12,tipo:13,bolsa:14,lectura:15,confianza:17,estado:18,origen:19,rid:20,entrega:21,llego:22};
 // Etiqueta interna de Shipping Lot ("SF" + 7 dígitos). No es guía de paquetería.
 const ETIQUETA_SF=/^SF\d{7}$/;
 const METODOS_MANUALES=/^(Selecci[oó]n manual|Confirmaci[oó]n manual|Correcci[oó]n)/i;
@@ -279,10 +279,11 @@ function planDuplicados(actuales,inicio,guias,oldValue) {
 // También: saltos de línea y tabuladores pasan a espacio, se quitan otros caracteres de control,
 // se recortan espacios y se limita la longitud (TEXTO_MAX).
 const TEXTO_MAX=250;
-function textoSeguro(v){
- const s=(v==null?'':String(v)).replace(/[\r\n\t]+/g,' ').replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,TEXTO_MAX);
- return /^[=+\-@]/.test(s)?"'"+s:s;
+function textoLimpio(v){
+ return (v==null?'':String(v)).replace(/[\r\n\t]+/g,' ').replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,TEXTO_MAX);
 }
+// Para escribir en la hoja: texto limpio y, si empieza como fórmula, con apóstrofo.
+function textoSeguro(v){const s=textoLimpio(v);return /^[=+\-@]/.test(s)?"'"+s:s;}
 function ultimaFilaGuia(h){
  const n=h.getMaxRows()-1;if(n<1)return 1;
  const v=h.getRange(2,COL.guia,n,1).getDisplayValues();

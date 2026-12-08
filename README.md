@@ -21,7 +21,7 @@ El plan de trabajo está en [`docs/BLOQUES.md`](docs/BLOQUES.md) y las reglas de
 Solo cuando Francisco lo pida. **Siempre va primero el servidor**: el servidor nuevo acepta la pantalla anterior, pero no al revés.
 
 1. `npm test` y `npm run test:pantalla` pasan.
-2. **Servidor.** Con clasp: `npx @google/clasp login` (una vez) y `npx @google/clasp push`. Sin clasp: en el proyecto de Apps Script, pegar cada archivo de `apps-script/` sobre el suyo y guardar. Si un archivo no existe en el proyecto (por ejemplo `Entregas.gs`), crearlo con **+ → Secuencia de comandos** y el mismo nombre sin `.gs`. La pestaña `Entregas` y los encabezados de las columnas T y U de Registro los crea el script la primera vez.
+2. **Servidor.** Con clasp: `npx @google/clasp login` (una vez) y `npx @google/clasp push`. Sin clasp: en el proyecto de Apps Script, pegar cada archivo de `apps-script/` sobre el suyo y guardar. Si un archivo no existe en el proyecto (por ejemplo `Entregas.gs`), crearlo con **+ → Secuencia de comandos** y el mismo nombre sin `.gs`. No se agrega ninguna pestaña: los encabezados de las columnas T, U y V de Registro los escribe el script la primera vez.
 3. En Apps Script: **Implementar → Administrar implementaciones → ✏️ → Versión: Nueva versión → Implementar**. La URL `/exec` no cambia.
 4. **Pantalla.** `npm run pagina`, hacer commit y subir la rama a `app-recepcion` y a `gh-pages` (GitHub Pages publica desde `gh-pages`).
 5. Recargar la página en los teléfonos.

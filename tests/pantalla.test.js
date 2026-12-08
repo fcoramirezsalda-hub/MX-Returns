@@ -11,7 +11,7 @@ let navegador, contexto, pagina, entorno, servidor, url;
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const registro = () => entorno.hojas.Registro.datos.slice(1).filter(f => f && f[1]);
 const filaDeGuia = g => registro().find(f => String(f[1]) === g);
-const entrega = id => entorno.hojas.Entregas.datos.find(f => f && f[0] === id);
+const entrega = id => JSON.parse(entorno.props['ENTREGA_' + id] || 'null');
 const conteoEnPantalla = () => pagina.evaluate(() => S.conteo && S.conteo.total);
 
 async function escanear(guia) {
@@ -65,7 +65,8 @@ test('la pantalla cabe en el teléfono sin desplazamiento horizontal', async () 
 
 test('paso 3: escanear guarda con operador, destinatario, ID y entrega; el conteo es el del servidor', async () => {
   const id = await abrir('DHL');
-  assert.equal(entrega(id)[2], 'DHL');
+  assert.equal(entrega(id).paqueteria, 'DHL');
+  assert.equal(Object.keys(entorno.hojas).includes('Entregas'), false, 'no hay pestaña Entregas');
   await pagina.click('#dest button:has-text("BringGo")');
   await escanear(GUIAS.dhl);
   const f = filaDeGuia(GUIAS.dhl);
@@ -74,6 +75,7 @@ test('paso 3: escanear guarda con operador, destinatario, ID y entrega; el conte
   assert.equal(f[11], 'BringGo');
   assert.match(f[10], /^R-\d{6}$/);
   assert.equal(f[20], id);
+  assert.equal(f[21], 'DHL');
   assert.equal(f[9] || '', '', 'sin rack');
   assert.equal(f[12] || '', '', 'sin tipo de ubicación');
   assert.equal(await conteoEnPantalla(), 1);
@@ -171,9 +173,8 @@ test('paso 4: cerrar no pide ningún total, cierra con el conteo del sistema; pa
   assert.match(await pagina.textContent('#modal'), new RegExp(`Total: ${escaneados} paquetes`));
   await pagina.click('#btnCerrar');
   await pagina.waitForFunction(() => S.paso === 'fin');
-  const f = entrega(id);
-  assert.equal(f[4], 'Cerrada');
-  assert.equal(f[11], escaneados);
+  assert.equal(entrega(id).estado, 'Cerrada');
+  assert.ok(entorno.hojas['Bitácora'].datos.some(r => r && r[1] === id && r[7].startsWith('Total ' + escaneados)));
   assert.match(await pagina.textContent('#resumenFin'), new RegExp(`Total\\s*${escaneados}`));
   await pagina.click('text=Nuevo escaneo');
   assert.ok(await pagina.isVisible('#paqs'));
@@ -185,12 +186,12 @@ test('Cliente: nombre opcional', async () => {
   await pagina.click('#clienteBox >> text=Empezar');
   await pagina.waitForFunction(() => S.paso === 'escaneo');
   const id = await pagina.evaluate(() => S.entrega.id);
-  assert.equal(entrega(id)[2], 'Cliente / RMA');
-  assert.equal(entrega(id)[3], 'Persona Prueba');
+  assert.equal(entrega(id).paqueteria, 'Cliente / RMA');
+  assert.equal(entrega(id).entrego, 'Persona Prueba');
   assert.match(await pagina.textContent('#entInfo'), /Cliente · Persona Prueba/);
   await escanear('AA999999999MX');
   await cerrar();
-  assert.equal(entrega(id)[4], 'Cerrada');
+  assert.equal(entrega(id).estado, 'Cerrada');
   await pagina.click('text=Nuevo escaneo');
 });
 

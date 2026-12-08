@@ -46,7 +46,7 @@ function crearServidor(opciones = {}) {
       return;
     }
     if (req.url === '/hoja') {
-      const pestañas = ['Registro', 'Entregas', 'Bolsas', 'Duplicados', 'Bitácora']
+      const pestañas = ['Registro', 'Bitácora', 'Duplicados']
         .filter(n => entorno.hojas[n] && entorno.hojas[n].getLastRow())
         .map(n => tablaHtml(n, entorno.filas(n).map(f => f.slice(0, entorno.hojas[n].datos[0].length || 19))));
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
