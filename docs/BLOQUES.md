@@ -98,7 +98,7 @@ Decisión de Francisco (08/12/2026): **por ahora no hay organización por rack n
 
 **Estado:** En curso (08/12/2026). Francisco pidió publicar.
 
-- [ ] Servidor: pegar `Código.gs`, `App.gs`, `Entregas.gs` (nuevo) e `Index.html` en el proyecto de Apps Script (no hay credenciales de clasp en la sesión).
-- [ ] Nueva versión de la implementación (la URL `/exec` no cambia).
-- [ ] Página: `gh-pages` con el `index.html` nuevo, solo después del servidor.
+- [x] Servidor: `Código.gs`, `App.gs`, `Entregas.gs` (nuevo) e `Index.html` pegados en el proyecto de Apps Script. Revisado el 08/12/2026 descargando el proyecto: los 5 archivos son idénticos al repositorio. (Tomó tres intentos: copiar desde la vista previa del teléfono corta el texto, y un archivo se pegó en otro. Lo más seguro es copiar desde los enlaces `raw.githubusercontent.com` en una computadora.)
+- [ ] Nueva versión de la implementación (la URL `/exec` no cambia). Francisco dice que la hizo; no se puede revisar desde la sesión, se confirma con la prueba real.
+- [x] Página: `gh-pages` con el `index.html` nuevo (commit 4f28e6d), después del servidor.
 - [ ] Revisar en la hoja real un escaneo de prueba de cada paso: entrega abierta en Bitácora, U y V en Registro, cierre con conteo en Bitácora.
