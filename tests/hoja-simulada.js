@@ -215,7 +215,7 @@ function crearEntorno(opciones = {}) {
       const r = ctx.doPost({ postData: { contents: JSON.stringify({ k: props.TOKEN_APP, fn, args }) } });
       return JSON.parse(r.texto);
     },
-    filas(nombre) { return hojas[nombre].getRange(1, 1, Math.max(1, hojas[nombre].getLastRow()), 19).getDisplayValues(); },
+    filas(nombre) { return hojas[nombre].getRange(1, 1, Math.max(1, hojas[nombre].getLastRow()), 21).getDisplayValues(); },
   };
 }
 

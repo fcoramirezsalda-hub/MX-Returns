@@ -20,9 +20,9 @@ Un criterio se marca solo cuando hay una prueba que lo cubre (`npm test` o `npm 
 Reglas que el código actual **todavía no cumple** (se resuelven en los bloques siguientes):
 
 - ~~El `rid` solo se recuerda en `CacheService` (6 h, puede borrarse antes)~~. Resuelto en el Bloque 1 (columna T).
-- La pantalla cuenta los escaneos por su cuenta ("N registrados") (Bloque 3).
-- Tocar un destinatario dentro de los 20 s corrige el paquete anterior (Bloque 3).
-- No hay entregas ni la opción Cliente (Bloques 2 y 3).
+- ~~La pantalla cuenta los escaneos por su cuenta~~. Resuelto en el Bloque 3.
+- ~~Tocar un destinatario dentro de los 20 s corrige el paquete anterior~~. Resuelto en el Bloque 3.
+- ~~No hay entregas ni la opción Cliente~~. Resuelto en los Bloques 2 y 3.
 
 ---
 
@@ -36,7 +36,7 @@ Revisión de la hoja "Escaneo de Retornos": 418 registros nuevos (R-000419 a R-0
 | H2 | 24 confirmaciones de paquetería repetidas con el mismo valor (12 paquetes, hasta 7 veces el mismo). El botón Confirmar no se desactiva mientras espera la respuesta. | 1 |
 | H3 | Una lectura quedó guardada como dos guías pegadas (la misma guía repetida dos veces en un solo texto) y no se detectó como duplicado. | 1 |
 | H4 | Etiquetas internas `SF` + 7 dígitos se escanearon como si fueran guías y se les asignó paquetería a mano (FedEx, PaqueteExpress). No son guías de paquetería. | 2 |
-| H5 | 95 de 229 paquetes de BringGo (41 %) quedaron sin rack. | 3 |
+| H5 | 95 de 229 paquetes de BringGo (41 %) quedaron sin rack. | Fuera por ahora (sin racks) |
 | H6 | Un ID (de antes de la corrección de IDs) quedó en Bitácora apuntando a otra guía, porque se borró el registro y su ID se volvió a usar. Ya no pasa: `siguienteId` guarda `ULTIMO_ID`. | Hecho |
 
 ---
@@ -75,18 +75,21 @@ Decisiones de Francisco (08/12/2026):
 
 ## Bloque 3. Pantalla del flujo de entregas
 
-**Estado:** Pendiente
+**Estado:** Hecho (08/12/2026). Falta publicarlo.
 
-- [ ] Paso 1: el operador toca su nombre.
-- [ ] Paso 2: elige la paquetería que llegó, o Cliente (con nombre opcional). Si hay una entrega abierta de ese operador (`appEntregasAbiertas`), ofrece retomarla. En pantalla se lee "Cliente"; se guarda `Cliente / RMA`.
-- [ ] Paso 3: escanea. El conteo por destinatario que se muestra es el que manda el servidor.
-- [ ] Tocar un destinatario cambia solo los siguientes paquetes, nunca el anterior (H1). Corregir un paquete anterior se hace desde su tarjeta o la lista, no con los botones de destinatario.
-- [ ] H5: reducir los paquetes de BringGo sin rack. Cómo (recordatorio, modo Bolsa por defecto, etc.): por definir con Francisco.
-- [ ] Con la ubicación (rack/bolsa) cerrada no se manda rack ni bolsa. Cómo se abre y se cierra la ubicación: por definir con Francisco al empezar el bloque.
-- [ ] Paso 4: el operador escribe el total que dijo el chofer; si no coincide con lo escaneado, se muestra la diferencia y se pide confirmar. No se permite con lecturas sin guardar.
-- [ ] Paso 5: "Nuevo escaneo" empieza otra entrega.
-- [ ] Todo texto de personas se muestra con `esc`/`escJs`.
-- [ ] `npm run test:pantalla` cubre el flujo completo.
+Decisión de Francisco (08/12/2026): **por ahora no hay organización por rack ni bolsa.** Se quiere un escaneo fluido y la división por destinatario (BringGo, Shipping Lot, Shipping Factory). La pantalla no muestra ni manda rack ni bolsa (la ubicación queda "cerrada"). Las funciones de racks y bolsas siguen en el servidor por si se retoman.
+
+- [x] Paso 1: el operador toca su nombre.
+- [x] Paso 2: elige la paquetería que llegó, o Cliente (con nombre opcional). En pantalla se lee "Cliente"; se guarda `Cliente / RMA`. Si el operador tiene entregas abiertas, puede retomarlas; al recargar la página se retoma la de ese teléfono.
+- [x] Paso 3: escanea. Los botones de destinatario muestran el conteo que manda el servidor, y la barra de abajo el total.
+- [x] Tocar un destinatario cambia solo los siguientes paquetes, nunca el anterior (H1). Un paquete ya guardado se corrige con el menú "Destinatario" de su tarjeta.
+- [x] ~~H5: reducir los paquetes de BringGo sin rack~~: fuera por ahora (sin racks).
+- [x] Con la ubicación cerrada no se manda rack ni bolsa: la pantalla nunca los manda.
+- [x] Paso 4: "Cerrar entrega" pide cuántos paquetes entregaron; si no coincide con lo escaneado, muestra cuántos faltan o sobran y pide confirmar. No se permite con lecturas sin guardar (en cola, enviándose o "SIN GUARDAR").
+- [x] Paso 5: resumen (por destinatario, escaneados, entregaron, faltan/sobran) y "Nuevo escaneo" vuelve al paso 2.
+- [x] Una lectura rechazada por entrega cerrada queda "SIN GUARDAR"; Reintentar la manda a la entrega abierta en ese momento.
+- [x] Todo texto de personas se muestra con `esc`/`escJs`.
+- [x] `npm run test:pantalla` cubre el flujo completo (15 pruebas).
 
 ## Bloque 4. Publicación
 

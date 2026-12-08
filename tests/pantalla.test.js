@@ -7,10 +7,12 @@ const { chromium, devices } = require('playwright');
 const { crearServidor } = require('../scripts/demo');
 const { GUIAS } = require('./hoja-simulada');
 
-let navegador, pagina, entorno, servidor, url;
+let navegador, contexto, pagina, entorno, servidor, url;
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const registro = () => entorno.hojas.Registro.datos.slice(1).filter(f => f && f[1]);
 const filaDeGuia = g => registro().find(f => String(f[1]) === g);
+const entrega = id => entorno.hojas.Entregas.datos.find(f => f && f[0] === id);
+const conteoEnPantalla = () => pagina.evaluate(() => S.conteo && S.conteo.total);
 
 async function escanear(guia) {
   await pagina.fill('#scan', guia);
@@ -18,17 +20,29 @@ async function escanear(guia) {
   await pagina.waitForFunction(() => !S.procesando && !S.cola.length);
   await espera(150);
 }
+async function abrir(paq) {
+  await pagina.click(`#paqs button:text-is("${paq}")`);
+  await pagina.waitForFunction(() => S.paso === 'escaneo');
+  return pagina.evaluate(() => S.entrega.id);
+}
+async function cerrar(total, forzar) {
+  await pagina.click('#entInfo >> text=Cerrar entrega');
+  await pagina.fill('#declarado', String(total));
+  await pagina.click('#modal >> text=Cerrar entrega');
+  await espera(300);
+  if (forzar) { await pagina.click('text=Cerrar con la diferencia'); await espera(300); }
+}
 
 before(async () => {
   ({ servidor, entorno } = crearServidor());
   await new Promise(r => servidor.listen(0, r));
   url = `http://localhost:${servidor.address().port}/`;
   navegador = await chromium.launch();
-  const contexto = await navegador.newContext({ ...devices['Pixel 7'] });
+  contexto = await navegador.newContext({ ...devices['Pixel 7'] });
   pagina = await contexto.newPage();
   pagina.on('pageerror', e => { throw e; });
   await pagina.goto(url);
-  await pagina.click('text=Operador Uno');
+  await pagina.click('text=Operador Uno'); // paso 1
 });
 
 after(async () => {
@@ -36,26 +50,65 @@ after(async () => {
   servidor?.close();
 });
 
+test('paso 2: después del operador se elige la paquetería; sin entrega no se escanea', async () => {
+  assert.ok(await pagina.isVisible('#paqs'));
+  assert.ok(!(await pagina.isVisible('#scan')));
+  assert.ok(await pagina.isVisible('#paqs >> text=Cliente'));
+  assert.ok(!(await pagina.isVisible('#paqs >> text=Cliente / RMA')), 'en pantalla se lee "Cliente"');
+  await pagina.evaluate(g => encolar(g), GUIAS.dhl);
+  await espera(200);
+  assert.equal(registro().length, 0);
+});
+
 test('la pantalla cabe en el teléfono sin desplazamiento horizontal', async () => {
   const [ancho, scroll] = await pagina.evaluate(() => [document.documentElement.clientWidth, document.documentElement.scrollWidth]);
   assert.equal(scroll, ancho);
 });
 
-test('escanear una guía la guarda con operador, destinatario e ID', async () => {
+test('paso 3: escanear guarda con operador, destinatario, ID y entrega; el conteo es el del servidor', async () => {
+  const id = await abrir('DHL');
+  assert.equal(entrega(id)[2], 'DHL');
+  await pagina.click('#dest button:has-text("BringGo")');
   await escanear(GUIAS.dhl);
   const f = filaDeGuia(GUIAS.dhl);
-  assert.ok(f, 'la fila existe en Registro');
   assert.equal(f[2], 'DHL');
   assert.equal(f[4], 'Operador Uno');
   assert.equal(f[11], 'BringGo');
   assert.match(f[10], /^R-\d{6}$/);
-  assert.match(await pagina.textContent('#actual'), /DHL/);
+  assert.equal(f[20], id);
+  assert.equal(f[9] || '', '', 'sin rack');
+  assert.equal(f[12] || '', '', 'sin tipo de ubicación');
+  assert.equal(await conteoEnPantalla(), 1);
+  assert.match(await pagina.textContent('#dest button:has-text("BringGo")'), /1/);
+  assert.match(await pagina.textContent('#conteo'), /Total: 1/);
 });
 
-test('la misma guía otra vez sale en rojo como duplicado y se puede reportar', async () => {
+test('tocar un destinatario cambia solo los siguientes paquetes, nunca el anterior (H1)', async () => {
+  await escanear(GUIAS.jt);
+  await pagina.click('#dest button:has-text("Shipping Lot")');
+  await espera(300);
+  assert.equal(filaDeGuia(GUIAS.jt)[11], 'BringGo', 'el anterior no cambia');
+  await escanear(GUIAS.estafeta);
+  assert.equal(filaDeGuia(GUIAS.estafeta)[11], 'Shipping Lot');
+  const c = await pagina.evaluate(() => S.conteo);
+  assert.equal(c.BringGo, 2);
+  assert.equal(c['Shipping Lot'], 1);
+});
+
+test('el destinatario de un paquete ya guardado se corrige en su tarjeta', async () => {
+  await pagina.selectOption('#actual .destSel select', 'Shipping Factory');
+  await espera(400);
+  assert.equal(filaDeGuia(GUIAS.estafeta)[11], 'Shipping Factory');
+  const c = await pagina.evaluate(() => S.conteo);
+  assert.equal(c['Shipping Lot'], 0);
+  assert.equal(c['Shipping Factory'], 1);
+});
+
+test('la misma guía otra vez sale en rojo como duplicado, no suma y se puede reportar', async () => {
   await escanear(GUIAS.dhl);
   assert.ok(await pagina.isVisible('#lista .it.err >> text=DUPLICADO'));
   assert.equal(registro().filter(f => String(f[1]) === GUIAS.dhl).length, 1, 'no se guarda dos veces');
+  assert.equal(await conteoEnPantalla(), 3);
   await pagina.click('#lista .btn.err >> nth=0');
   await pagina.fill('#nota', 'llegó 2 veces');
   await pagina.click('text=Guardar reporte');
@@ -64,22 +117,16 @@ test('la misma guía otra vez sale en rojo como duplicado y se puede reportar', 
   assert.equal(d[d.length - 1][6], 'llegó 2 veces');
 });
 
-test('una guía ambigua se confirma con el menú de paquetería', async () => {
-  await escanear(GUIAS.ambigua);
-  assert.ok(await pagina.isVisible('#actual .conf select'));
-  await pagina.selectOption('#actual .conf select', 'Estafeta');
-  await pagina.click('#actual .conf .btn.ok');
-  await espera(400);
-  const f = filaDeGuia(GUIAS.ambigua);
-  assert.equal(f[2], 'Estafeta');
-  assert.equal(f[17], 'Confirmado');
+test('una lectura con la guía pegada dos veces sale como duplicado (H3)', async () => {
+  await escanear(GUIAS.jt + GUIAS.jt);
+  assert.equal(await pagina.evaluate(() => S.items[0].tipo), 'duplicado');
+  assert.equal(registro().filter(f => String(f[1]) === GUIAS.jt).length, 1);
 });
 
-test('Confirmar se desactiva mientras guarda: un solo cambio aunque se toque varias veces (H2)', async () => {
-  const guia = '9990004321';
+test('una guía ambigua se confirma con el menú; Confirmar se desactiva mientras guarda (H2)', async () => {
+  const guia = GUIAS.ambigua;
   await escanear(guia);
   const id = filaDeGuia(guia)[10];
-  // La respuesta de appActualizar tarda 800 ms, como con mala señal.
   await pagina.route('**/api', async ruta => {
     if ((ruta.request().postData() || '').includes('appActualizar')) await espera(800);
     await ruta.continue();
@@ -94,68 +141,83 @@ test('Confirmar se desactiva mientras guarda: un solo cambio aunque se toque var
   await pagina.unroute('**/api');
   const cambios = entorno.hojas['Bitácora'].datos.filter(f => f && f[1] === id && f[3] === 'Paquetería');
   assert.equal(cambios.length, 1);
+  assert.equal(filaDeGuia(guia)[2], 'Estafeta');
   assert.equal(filaDeGuia(guia)[17], 'Confirmado');
 });
 
-test('una lectura con la guía pegada dos veces sale como duplicado en la sesión (H3)', async () => {
-  await escanear(GUIAS.jt);
-  await escanear(GUIAS.jt + GUIAS.jt);
-  assert.equal(await pagina.evaluate(() => S.items[0].tipo), 'duplicado');
-  assert.equal(registro().filter(f => String(f[1]) === GUIAS.jt).length, 1);
-});
-
-test('el rack de un paquete grande se asigna después con el menú', async () => {
-  await escanear(GUIAS.jt);
-  await pagina.selectOption('#actual .rackSel select', 'Rack 5');
-  await espera(400);
-  assert.equal(filaDeGuia(GUIAS.jt)[9], 'Rack 5');
-});
-
-test('modo Bolsa: la app elige la bolsa según la paquetería', async () => {
-  await pagina.click('#tipo button[data-t=Bolsa]');
-  await escanear(GUIAS.fedex);
-  const f = filaDeGuia(GUIAS.fedex);
-  assert.ok(['Rack 1', 'Rack 2', 'Rack 3'].includes(f[9]), f[9]);
-  assert.equal(f[12], 'Bolsa');
-  assert.match(await pagina.textContent('#actual .dest'), /Poner en Bolsa \d+-01/);
-  await pagina.click('#tipo button[data-t=Rack]');
-});
-
-test('Shipping Factory se registra sin rack', async () => {
-  await pagina.click('#dest >> text=Shipping Factory');
-  await escanear(GUIAS.estafeta);
-  const f = filaDeGuia(GUIAS.estafeta);
-  assert.equal(f[11], 'Shipping Factory');
-  assert.equal(f[9] || '', '');
-  await pagina.click('#dest >> text=BringGo');
-});
-
-test('la pestaña "Sin rack" lista los paquetes de BringGo sin rack', async () => {
-  await pagina.evaluate(() => { S.rack = ''; });
-  await escanear(GUIAS.paqueteexpress);
-  await pagina.click('#tabR');
-  await pagina.waitForSelector(`#sinRack >> text=${GUIAS.paqueteexpress}`);
-  await pagina.selectOption('#sinRack select >> nth=0', 'Rack 9');
-  await espera(400);
-  assert.equal(filaDeGuia(GUIAS.paqueteexpress)[9], 'Rack 9');
-  await pagina.click('#tabS');
-});
-
-test('etiqueta SF: no se guarda y los siguientes paquetes van a Shipping Lot, sin tocar el anterior (H4)', async () => {
+test('etiqueta SF: no se guarda y los siguientes paquetes van a Shipping Lot (H4)', async () => {
   await pagina.click('#dest button:has-text("BringGo")');
-  await escanear(GUIAS.estafeta);
+  await escanear(GUIAS.paqueteexpress);
   const antes = registro().length;
   await escanear('SF1234567');
   assert.equal(registro().length, antes, 'la etiqueta no es una fila');
-  assert.equal(await pagina.evaluate(() => S.destinatario), 'Shipping Lot');
-  assert.equal(filaDeGuia(GUIAS.estafeta)[11], 'BringGo', 'el paquete anterior no cambia');
+  assert.equal(filaDeGuia(GUIAS.paqueteexpress)[11], 'BringGo', 'el paquete anterior no cambia');
+  assert.ok(await pagina.isVisible('#dest button.on:has-text("Shipping Lot")'));
   await escanear('1999999999');
   assert.equal(filaDeGuia('1999999999')[11], 'Shipping Lot');
-  await pagina.click('#dest button:has-text("BringGo")');
+});
+
+test('paso 4: no cierra con lecturas sin guardar', async () => {
+  await pagina.evaluate(() => { S.items.unshift({ tipo: 'error', guia: 'X', mensaje: 'sin red', k: 1, job: {} }); });
+  await pagina.click('#entInfo >> text=Cerrar entrega');
+  assert.ok(!(await pagina.isVisible('#declarado')));
+  assert.match(await pagina.textContent('#estadoCola'), /sin guardar/);
+  await pagina.evaluate(() => { S.items.shift(); pintarLista(); });
+});
+
+test('paso 4: el total del chofer se compara con lo escaneado; paso 5: resumen y nuevo escaneo', async () => {
+  const id = await pagina.evaluate(() => S.entrega.id);
+  const escaneados = await conteoEnPantalla();
+  await cerrar(escaneados + 2);
+  assert.match(await pagina.textContent('#modal'), new RegExp(`faltan ${2}`));
+  assert.equal(entrega(id)[4], 'Abierta', 'no cierra sin confirmar la diferencia');
+  await pagina.click('text=Cerrar con la diferencia');
+  await espera(300);
+  const f = entrega(id);
+  assert.equal(f[4], 'Cerrada');
+  assert.equal(f[11], escaneados);
+  assert.equal(f[12], escaneados + 2);
+  assert.ok(await pagina.isVisible('#resumenFin'));
+  assert.match(await pagina.textContent('#resumenFin'), /Faltan\s*2/);
+  await pagina.click('text=Nuevo escaneo');
+  assert.ok(await pagina.isVisible('#paqs'));
+});
+
+test('Cliente: nombre opcional; total exacto cierra sin preguntar', async () => {
+  await pagina.click('#paqs button:text-is("Cliente")');
+  await pagina.fill('#entrego', 'Persona Prueba');
+  await pagina.click('#clienteBox >> text=Empezar');
+  await pagina.waitForFunction(() => S.paso === 'escaneo');
+  const id = await pagina.evaluate(() => S.entrega.id);
+  assert.equal(entrega(id)[2], 'Cliente / RMA');
+  assert.equal(entrega(id)[3], 'Persona Prueba');
+  assert.match(await pagina.textContent('#entInfo'), /Cliente · Persona Prueba/);
+  await escanear('AA999999999MX');
+  await cerrar(1);
+  assert.equal(entrega(id)[4], 'Cerrada');
+  await pagina.click('text=Nuevo escaneo');
+});
+
+test('al recargar la página se retoma la entrega abierta', async () => {
+  const id = await abrir('UPS');
+  await pagina.reload();
+  await pagina.waitForFunction(() => S.paso === 'escaneo');
+  assert.equal(await pagina.evaluate(() => S.entrega.id), id);
+  await cerrar(0);
+  await pagina.click('text=Nuevo escaneo');
+});
+
+test('escanear en una entrega cerrada desde otro teléfono queda SIN GUARDAR', async () => {
+  const id = await abrir('FedEx');
+  entorno.ctx.appCerrarEntrega(id, 0, 0, 'Operador Dos');
+  await escanear(GUIAS.fedex);
+  assert.ok(await pagina.isVisible('#lista >> text=SIN GUARDAR'));
+  assert.equal(filaDeGuia(GUIAS.fedex), undefined);
 });
 
 test('/hoja muestra lo guardado', async () => {
-  const r = await fetch(url + 'hoja');
-  assert.equal(r.status, 200);
-  assert.match(await r.text(), new RegExp(GUIAS.dhl));
+  const p = await contexto.newPage();
+  await p.goto(url + 'hoja');
+  assert.match(await p.textContent('body'), new RegExp(GUIAS.dhl));
+  await p.close();
 });
