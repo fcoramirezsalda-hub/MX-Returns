@@ -102,3 +102,12 @@ Decisión de Francisco (08/12/2026): **por ahora no hay organización por rack n
 - [ ] Nueva versión de la implementación (la URL `/exec` no cambia). Francisco dice que la hizo; no se puede revisar desde la sesión, se confirma con la prueba real.
 - [x] Página: `gh-pages` con el `index.html` nuevo (commit 4f28e6d), después del servidor.
 - [ ] Revisar en la hoja real un escaneo de prueba de cada paso: entrega abierta en Bitácora, U y V en Registro, cierre con conteo en Bitácora.
+
+## Bloque 5. Fluidez (ver `docs/adr/ADR-002-fluidez.md`)
+
+**Estado:** Pendiente. Propuesto el 08/12/2026; empieza cuando Francisco acepte el ADR y termine el Bloque 4.
+
+- [ ] Fase 0: medir la ida y vuelta real de cada llamada (servidor contra red/Apps Script).
+- [ ] Fase 1 servidor: `appInicio` sin racks ni bolsas; `appEscanear` con menos escrituras y lecturas; el modelo ML solo se reconstruye en segundo plano; pruebas que cuentan llamadas a la hoja.
+- [ ] Fase 1 pantalla: abrir al instante con la configuración guardada; llamadas de inicio en paralelo; el paso 3 se muestra sin esperar el ID de la entrega.
+- [ ] Fase 2 (si la medición lo pide): varias lecturas en una petición; revisar fórmulas de las pestañas por paquetería.
