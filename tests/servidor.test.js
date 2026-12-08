@@ -142,3 +142,52 @@ test('la tabla de racks lee todas las filas de Catálogos', () => {
   assert.ok(m.porPaq.DHL.includes('Rack 11'));
   assert.ok(!JSON.stringify(m).includes('Otras ='));
 });
+
+test('rid: un reintento con el mismo rid devuelve el mismo registro, sin fila nueva', () => {
+  const e = crearEntorno();
+  const ctx = Object.assign(rack(''), { rid: 'lectura-0001-abcd' });
+  const a = e.ctx.appEscanear(GUIAS.dhl, ctx);
+  const filas = e.hojas.Registro.getLastRow();
+  const b = e.ctx.appEscanear(GUIAS.dhl, ctx);
+  assert.equal(b.tipo, 'registrado');
+  assert.equal(b.id, a.id);
+  assert.equal(e.hojas.Registro.getLastRow(), filas);
+  // Otra lectura de la misma guía (otro rid) sí es duplicado.
+  assert.equal(e.ctx.appEscanear(GUIAS.dhl, Object.assign(rack(''), { rid: 'lectura-0002-abcd' })).tipo, 'duplicado');
+  // Un rid con caracteres no permitidos se ignora (no se usa como clave).
+  assert.equal(e.ctx.appEscanear(GUIAS.jt, Object.assign(rack(''), { rid: 'x' })).tipo, 'registrado');
+});
+
+test('textoSeguro: texto que la hoja tomaría como fórmula se guarda como texto', () => {
+  const e = crearEntorno();
+  for (const t of ['=SUMA(A1)', '+52 55', '-llegó dos veces', '@nota']) assert.equal(e.ctx.textoSeguro(t), "'" + t);
+  assert.equal(e.ctx.textoSeguro('llegó dos veces'), 'llegó dos veces');
+  assert.equal(e.ctx.textoSeguro(null), '');
+  e.ctx.appReportarDuplicado({ guia: GUIAS.dhl, original: { id: 'R-000001' } }, '-se repite', 'Operador Uno');
+  const d = e.hojas.Duplicados.datos[e.hojas.Duplicados.getLastRow() - 1];
+  assert.equal(d[6], '-se repite', 'la nota queda como texto, no como fórmula');
+});
+
+test('el modelo grande se guarda en caché en partes y se recupera igual', () => {
+  const e = crearEntorno();
+  const c = e.ctx.CacheService.getScriptCache();
+  const json = JSON.stringify({ x: 'a'.repeat(250000) });
+  e.ctx.cacheGuardar(c, 'PRUEBA', json, 300);
+  assert.match(e.cache.PRUEBA, /^PARTES:\d+$/);
+  assert.equal(e.ctx.cacheLeer(c, 'PRUEBA'), json);
+  delete e.cache.PRUEBA_1;
+  assert.equal(e.ctx.cacheLeer(c, 'PRUEBA'), null, 'si falta una parte se recalcula');
+});
+
+test('confirmar paquetería programa un solo reentrenamiento en segundo plano', () => {
+  const e = crearEntorno();
+  const a = e.ctx.appEscanear(GUIAS.ambigua, rack(''));
+  const b = e.ctx.appEscanear('9990004321', rack(''));
+  e.ctx.appActualizar(a.id, { paqueteria: 'Estafeta' }, 'Operador Uno');
+  e.ctx.appActualizar(b.id, { paqueteria: 'Estafeta' }, 'Operador Uno');
+  const t = e.disparadores.filter(x => x.fn === 'reentrenoProgramado');
+  assert.equal(t.length, 1);
+  e.ctx.reentrenoProgramado();
+  assert.equal(e.disparadores.filter(x => x.fn === 'reentrenoProgramado').length, 0);
+  assert.ok(e.props.METRICAS_ML, 'guarda las métricas del modelo');
+});

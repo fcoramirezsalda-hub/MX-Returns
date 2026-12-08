@@ -14,32 +14,51 @@ Un criterio se marca solo cuando hay una prueba que lo cubre (`npm test` o `npm 
 - [x] Código de Apps Script en `apps-script/` (`Código.gs`, `App.gs`, `Index.html`, `appsscript.json`) y `.clasp.json`.
 - [x] `index.html` de la raíz se genera con `npm run pagina`; `npm test` falla si no está al día.
 - [x] `tests/hoja-simulada.js` corre el código real sobre una hoja en memoria con datos inventados, y falla si algo escribe en D, G, I o P de Registro.
-- [x] `npm test`: identificación por formato, duplicados (FedEx con cualquier prefijo, DHL con y sin J), bolsa automática, validación de racks, bitácora y duplicados como texto, IDs sin reutilizar, `LockService` en cada escaneo, `doPost`, funciones de mantenimiento solo desde el editor.
+- [x] `npm test` (18 pruebas): identificación por formato, duplicados (FedEx con cualquier prefijo, DHL con y sin J), bolsa automática, validación de racks, bitácora y duplicados como texto, IDs sin reutilizar, `LockService` en cada escaneo, `doPost`, funciones de mantenimiento solo desde el editor.
 - [x] `npm run demo` y `npm run test:pantalla` (flujo actual en un Pixel 7 simulado).
 
 Reglas que el código actual **todavía no cumple** (se resuelven en los bloques siguientes):
 
-- El servidor ignora el `rid` (Bloque 1).
-- No existe `textoSeguro` (Bloque 1).
+- El `rid` solo se recuerda en `CacheService` (6 h, puede borrarse antes) (Bloque 1).
 - La pantalla cuenta los escaneos por su cuenta ("N registrados") (Bloque 3).
 - Tocar un destinatario dentro de los 20 s corrige el paquete anterior (Bloque 3).
 - No hay entregas ni la opción Cliente (Bloques 2 y 3).
 
 ---
 
-## Bloque 1. Servidor: reintentos con `rid` y texto seguro
+## Hallazgos de la prueba real (21/11/2026 al 07/12/2026)
 
-**Estado:** Pendiente
+Revisión de la hoja "Escaneo de Retornos": 418 registros nuevos (R-000419 a R-000840), 416 desde la PDA. Destinatarios: BringGo 229, Shipping Lot 103, Shipping Factory 86. El 93 % se identificó por formato o código; 22 se confirmaron a mano y 9 siguen "Por identificar". No hay claves ni IDs repetidos en Registro.
 
-- [ ] `appEscanear` guarda el `rid` de cada lectura. Un reintento con el mismo `rid` devuelve el mismo registro (`tipo: 'registrado'`, mismo ID), no un duplicado ni una fila nueva. Dónde guardar el `rid` sin tocar D, G, I ni P: por definir al empezar el bloque (columna nueva a la derecha de S o pestaña aparte).
-- [ ] Dos lecturas distintas con la misma guía siguen saliendo como duplicado.
-- [ ] `textoSeguro(texto, max)`: recorta espacios y longitud, quita caracteres de control y evita que la hoja lo tome como fórmula (texto que empieza con `=`, `+`, `-` o `@`). Se usa en la nota de duplicados, el operador y todo texto escrito por personas.
-- [ ] La pantalla anterior (sin `rid`) sigue funcionando con el servidor nuevo.
+| # | Hallazgo | Bloque |
+|---|---|---|
+| H1 | 71 cambios de destinatario en Bitácora sobre el paquete **anterior** (ventana de 20 s); 6 paquetes cambiaron 2 o más veces (ida y vuelta). Confirma la regla "tocar un destinatario cambia solo los siguientes". | 3 |
+| H2 | 24 confirmaciones de paquetería repetidas con el mismo valor (12 paquetes, hasta 7 veces el mismo). El botón Confirmar no se desactiva mientras espera la respuesta. | 1 |
+| H3 | Una lectura quedó guardada como dos guías pegadas (la misma guía repetida dos veces en un solo texto) y no se detectó como duplicado. | 1 |
+| H4 | Etiquetas internas `SF` + 7 dígitos se escanearon como si fueran guías y se les asignó paquetería a mano (FedEx, PaqueteExpress). No son guías de paquetería. | 2 |
+| H5 | 95 de 229 paquetes de BringGo (41 %) quedaron sin rack. | 3 |
+| H6 | Un ID (de antes de la corrección de IDs) quedó en Bitácora apuntando a otra guía, porque se borró el registro y su ID se volvió a usar. Ya no pasa: `siguienteId` guarda `ULTIMO_ID`. | Hecho |
+
+---
+
+## Bloque 1. Servidor: reintentos con `rid`, texto seguro y lecturas dañadas
+
+**Estado:** En curso. Parte ya estaba en el servidor publicado; se trajo al repositorio el 08/12/2026.
+
+- [x] `appEscanear` recuerda el `rid` de cada lectura (en `CacheService`, 6 h). Un reintento con el mismo `rid` devuelve el mismo registro, sin fila nueva. Prueba: `rid: un reintento…`.
+- [x] Dos lecturas distintas con la misma guía siguen saliendo como duplicado.
+- [x] `textoSeguro`: el texto que empieza con `=`, `+`, `-` o `@` se guarda como texto (operador, nota de duplicados, bitácora, cierre de bolsa). Prueba: `textoSeguro…`.
+- [x] La pantalla anterior (sin `rid`) sigue funcionando con el servidor nuevo.
+- [ ] Guardar el `rid` de forma permanente (columna nueva a la derecha de S, nunca en D, G, I o P), para que un reintento después de 6 h, o con la caché borrada, tampoco cree otra fila.
+- [ ] `textoSeguro` también recorta espacios, quita caracteres de control y limita la longitud.
+- [ ] H2: el botón Confirmar se desactiva y muestra "Guardando…" mientras espera la respuesta.
+- [ ] H3: una lectura que es la misma guía repetida dos veces se guarda como una sola guía.
 
 ## Bloque 2. Entregas en el servidor (`apps-script/Entregas.gs`)
 
 **Estado:** Pendiente
 
+- [ ] H4: una etiqueta interna `SF` + 7 dígitos no se toma como guía de paquetería. Qué debe pasar con ella: por definir con Francisco.
 - [ ] Pestaña `Entregas` con una fila por entrega: ID, operador, paquetería o `Cliente / RMA`, nombre de quien lo trajo (opcional, por `textoSeguro`), abierta/cerrada, fechas, conteo por destinatario y total.
 - [ ] `abrirEntrega`, `cerrarEntrega`, `reabrirEntrega` y la consulta del conteo, agregadas a `API_PERMITIDAS`.
 - [ ] Cada escaneo guarda a qué entrega pertenece (columna nueva a la derecha de S).
@@ -55,7 +74,8 @@ Reglas que el código actual **todavía no cumple** (se resuelven en los bloques
 - [ ] Paso 1: el operador toca su nombre.
 - [ ] Paso 2: elige la paquetería que llegó, o Cliente (con nombre opcional). En pantalla se lee "Cliente"; se guarda `Cliente / RMA`.
 - [ ] Paso 3: escanea. El conteo por destinatario que se muestra es el que manda el servidor.
-- [ ] Tocar un destinatario cambia solo los siguientes paquetes, nunca el anterior.
+- [ ] Tocar un destinatario cambia solo los siguientes paquetes, nunca el anterior (H1). Corregir un paquete anterior se hace desde su tarjeta o la lista, no con los botones de destinatario.
+- [ ] H5: reducir los paquetes de BringGo sin rack. Cómo (recordatorio, modo Bolsa por defecto, etc.): por definir con Francisco.
 - [ ] Con la ubicación (rack/bolsa) cerrada no se manda rack ni bolsa. Cómo se abre y se cierra la ubicación: por definir con Francisco al empezar el bloque.
 - [ ] Paso 4: cerrar la entrega muestra el total; no se permite con lecturas sin guardar.
 - [ ] Paso 5: "Nuevo escaneo" empieza otra entrega.

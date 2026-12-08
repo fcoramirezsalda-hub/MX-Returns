@@ -110,8 +110,12 @@ function appEscanear(raw,ctx){
  // cargarDatos solo lee y puede tardar (reconstruye el modelo cada 5 min): se hace antes de tomar el bloqueo.
  const d=cargarDatos(libro),res=identificar(g,d),est=estadoDe(res);
  const rackPedido=ctx&&ctx.rack&&rackValido(libro,ctx.rack)?ctx.rack:'';
+ // rid: identificador de la lectura que manda el teléfono. Si la respuesta se perdió y el teléfono
+ // reintenta, se devuelve el mismo registro en vez de marcarlo como duplicado de sí mismo.
+ const rid=ctx&&/^[A-Za-z0-9-]{8,40}$/.test(String(ctx.rid||''))?'RID_'+ctx.rid:'';
  const lock=LockService.getScriptLock();lock.waitLock(30000);
  try{
+  if(rid){const previo=CacheService.getScriptCache().get(rid);if(previo)return JSON.parse(previo);}
   const h=libro.getSheetByName('Registro'),u=ultimaFilaGuia(h),k=llaveDuplicado(g);
   if(u>=2){
    const filas=h.getRange(2,1,u-1,COL.id).getDisplayValues();
@@ -133,16 +137,18 @@ function appEscanear(raw,ctx){
   h.getRange(fila,COL.fecha).setValue(ahora).setNumberFormat('dd/MM/yyyy HH:mm:ss');
   h.getRange(fila,COL.guia).setNumberFormat('@').setValue(g);
   h.getRange(fila,COL.paqueteria).setValue(res.carrier);
-  h.getRange(fila,COL.operador).setValue(ctx&&ctx.operador||'');
+  h.getRange(fila,COL.operador).setValue(textoSeguro(ctx&&ctx.operador||''));
   h.getRange(fila,COL.metodo).setValue(res.metodo);
   h.getRange(fila,COL.rack,1,5).setValues([[rack,id,destinatario,tipo,bolsa]]);
   h.getRange(fila,COL.lectura).setNumberFormat('@').setValue(lectura);
   h.getRange(fila,COL.confianza,1,3).setValues([[est.confianza,est.estado,'PDA']]);
   SpreadsheetApp.flush();
-  return {tipo:'registrado',id,fila,guia:g,paqueteria:res.carrier,metodo:res.metodo,estado:est.estado,confianza:est.confianza,
+  const out={tipo:'registrado',id,fila,guia:g,paqueteria:res.carrier,metodo:res.metodo,estado:est.estado,confianza:est.confianza,
    sugerencia,destinatario,sugerenciaDestino:sugerirDestinatario(g,d),rack,ubicacion:tipo,bolsa,
    racksSugeridos:racksDe(mapaRacks(libro),res.carrier),
    formato:paqueteriasPorFormato(g,d),fecha:Utilities.formatDate(ahora,'America/Mexico_City','HH:mm:ss')};
+  if(rid)try{CacheService.getScriptCache().put(rid,JSON.stringify(out),21600);}catch(err){console.log(err);}
+  return out;
  }finally{lock.releaseLock();}
 }
 
@@ -193,7 +199,7 @@ function appActualizar(id,cambios,operador){
   }
   SpreadsheetApp.flush();
   return out;
- }finally{lock.releaseLock();if(reentrenar)try{reentrenarModelo();}catch(err){console.log(err);}}
+ }finally{lock.releaseLock();if(reentrenar)programarReentreno();}
 }
 // ---- Paquetes de BringGo sin rack (para asignarlo después con el menú) ----
 function appSinRack(){
@@ -236,7 +242,7 @@ function appReportarDuplicado(dup,nota,operador){
  dup=dup||{};const libro=libroRetornos(),h=libro.getSheetByName('Duplicados'),o=dup.original||{};
  // Una sola escritura por fila (sin reescribir la "última fila", que otro teléfono pudo cambiar).
  // El apóstrofo guarda la guía como texto (conserva ceros a la izquierda).
- h.appendRow([new Date(),"'"+String(dup.lectura||dup.guia||''),"'"+String(dup.clave||''),o.id||'',o.fila||'',operador||'',nota||'']);
+ h.appendRow([new Date(),"'"+String(dup.lectura||dup.guia||''),"'"+String(dup.clave||''),o.id||'',o.fila||'',textoSeguro(operador||''),textoSeguro(nota||'')]);
  registrarBitacora(libro,o.id||'',dup.guia,'Duplicado','','Reportado',operador,nota||'');
  return {ok:true};
 }
@@ -281,7 +287,7 @@ function appCerrarBolsa(rack,operador){
   if(u>=2){
    const v=h.getRange(2,1,u-1,3).getDisplayValues();
    for(let i=0;i<v.length;i++)if(v[i][1]===rack&&v[i][2]==='Abierta'){
-    h.getRange(i+2,3).setValue('Cerrada');h.getRange(i+2,5).setValue(new Date()).setNumberFormat('dd/MM/yyyy HH:mm:ss');h.getRange(i+2,7).setValue(operador||'');cerrada=v[i][0];
+    h.getRange(i+2,3).setValue('Cerrada');h.getRange(i+2,5).setValue(new Date()).setNumberFormat('dd/MM/yyyy HH:mm:ss');h.getRange(i+2,7).setValue(textoSeguro(operador||''));cerrada=v[i][0];
    }
   }
   const nueva=abrirBolsa(libro,rack);

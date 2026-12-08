@@ -157,6 +157,7 @@ function crearEntorno(opciones = {}) {
   };
   const props = Object.assign({ TOKEN_APP: 'CODIGO-PRUEBA' }, opciones.props || {});
   const cache = {};
+  const disparadores = [];
   let correo = opciones.correo || '';
   let bloqueos = 0, bloqueado = false;
   const ctx = {
@@ -167,7 +168,13 @@ function crearEntorno(opciones = {}) {
       tryLock() { this.waitLock(); return true; },
       releaseLock() { bloqueado = false; },
     }) },
-    CacheService: { getScriptCache: () => ({ get: k => cache[k] ?? null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
+    CacheService: { getScriptCache: () => ({
+      get: k => cache[k] ?? null,
+      put: (k, v) => { if (String(v).length > 100000) throw new Error('Argumento demasiado grande: value'); cache[k] = String(v); },
+      putAll: o => { for (const [k, v] of Object.entries(o)) { if (String(v).length > 100000) throw new Error('Argumento demasiado grande'); cache[k] = String(v); } },
+      getAll: ks => Object.fromEntries(ks.filter(k => k in cache).map(k => [k, cache[k]])),
+      remove: k => { delete cache[k]; },
+    }) },
     PropertiesService: { getScriptProperties: () => ({
       getProperty: k => props[k] ?? null,
       setProperty: (k, v) => { props[k] = String(v); },
@@ -185,7 +192,14 @@ function crearEntorno(opciones = {}) {
       createTemplateFromFile: n => ({ evaluate: () => ({ archivo: n, setTitle() { return this; }, addMetaTag() { return this; }, setXFrameOptionsMode() { return this; } }) }),
       XFrameOptionsMode: { DEFAULT: 'DEFAULT' },
     },
-    ScriptApp: { getProjectTriggers: () => [], newTrigger: () => ({ forSpreadsheet: () => ({ onEdit: () => ({ create() {} }) }) }) },
+    ScriptApp: {
+      getProjectTriggers: () => disparadores.slice(),
+      deleteTrigger: t => { const i = disparadores.indexOf(t); if (i >= 0) disparadores.splice(i, 1); },
+      newTrigger: fn => {
+        const nuevo = tipo => ({ create() { const t = { fn, tipo, getHandlerFunction: () => fn, getTriggerSourceId: () => 'X' }; disparadores.push(t); return t; } });
+        return { forSpreadsheet: () => ({ onEdit: () => nuevo('onEdit') }), timeBased: () => ({ after: () => nuevo('tiempo') }) };
+      },
+    },
   };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
@@ -193,7 +207,7 @@ function crearEntorno(opciones = {}) {
     .map(f => fs.readFileSync(f, 'utf8')).join('\n;\n');
   vm.runInContext(codigo, ctx, { filename: 'apps-script' });
   return {
-    ctx, hojas, props, libro,
+    ctx, hojas, props, libro, cache, disparadores,
     usarCorreo(c) { correo = c; },
     get bloqueos() { return bloqueos; },
     // Llama a la API como lo hace la pantalla publicada en GitHub Pages.

@@ -34,7 +34,7 @@ function agregar(indice,guia,carrier){
  if(!indice[clave])indice[clave]=[];if(!indice[clave].includes(carrier))indice[clave].push(carrier);
 }
 function cargarDatos(libro){
- const cache=CacheService.getScriptCache(),guardado=cache.get(CACHE_MODELO);
+ const cache=CacheService.getScriptCache(),guardado=cacheLeer(cache,CACHE_MODELO);
  if(guardado){const r=JSON.parse(guardado);r.reglas=r.reglas.map(([c,p])=>[c,new RegExp(p,'i')]);return r;}
  const d={local:{},referencia:{},destino:{},reglas:[]};
  [['Catálogo de guías','local',1],['Referencia BrinGO','referencia',2],['Referencia Process','referencia',1]].forEach(([nombre,key,col])=>{
@@ -50,9 +50,9 @@ function cargarDatos(libro){
  });
  const h=libro.getSheetByName('Reglas');
  h.getRange(2,1,h.getLastRow()-1,2).getDisplayValues().forEach(r=>{if(r[1])d.reglas.push([r[0],new RegExp(r[1],'i')]);});
- const ejemplos=ejemplosConfirmados(d);d.modelo=entrenarML(ejemplos);d.metricas=evaluarML(ejemplos);
- const serial={...d,reglas:d.reglas.map(([c,p])=>[c,p.source])};const json=JSON.stringify(serial);
- if(json.length<95000)cache.put(CACHE_MODELO,json,300);
+ const ejemplos=ejemplosConfirmados(d);d.modelo=entrenarML(ejemplos);d.metricas=metricasGuardadas(ejemplos);
+ const serial={...d,reglas:d.reglas.map(([c,p])=>[c,p.source])};
+ cacheGuardar(cache,CACHE_MODELO,JSON.stringify(serial),300);
  return d;
 }
 function identificar(raw,d){
@@ -144,7 +144,7 @@ function registrarEscaneo(e){
     else if(g){h.getRange(fila,8).setValue('Pendiente de selección en C');h.getRange(fila,COL.estado).setValue('Pendiente');}
    }
   });
-  if(!editaB&&aprendidas)reentrenarModelo();
+  if(!editaB&&aprendidas)programarReentreno();
   SpreadsheetApp.flush();
   console.log('Edición procesada; duplicados rechazados: '+rechazados);
  }finally{lock.releaseLock();}
@@ -157,8 +157,47 @@ function instalarEscaneo(){
 }
 
 function invalidarModelo(){CacheService.getScriptCache().remove(CACHE_MODELO);}
+// ---- Caché en partes: CacheService guarda hasta ~100 KB por valor ----
+const CACHE_PARTE=90000,CACHE_MAX_PARTES=40;
+function cacheGuardar(cache,clave,json,seg){
+ const n=Math.ceil(json.length/CACHE_PARTE);if(n>CACHE_MAX_PARTES)return; // demasiado grande: se recalcula
+ const partes={};for(let i=0;i<n;i++)partes[clave+'_'+i]=json.slice(i*CACHE_PARTE,(i+1)*CACHE_PARTE);
+ try{cache.putAll(partes,seg);cache.put(clave,'PARTES:'+n,seg);}catch(err){console.log(err);}
+}
+function cacheLeer(cache,clave){
+ const idx=cache.get(clave);if(!idx)return null;
+ const m=/^PARTES:(\d+)$/.exec(idx);if(!m)return idx;
+ const claves=[];for(let i=0;i<Number(m[1]);i++)claves.push(clave+'_'+i);
+ const v=cache.getAll(claves);if(claves.some(k=>v[k]==null))return null;
+ return claves.map(k=>v[k]).join('');
+}
+// Métricas de validación guardadas por el último reentrenamiento. Si no hay (primera vez), se calculan.
+function metricasGuardadas(ejemplos){
+ const props=PropertiesService.getScriptProperties(),t=props.getProperty('METRICAS_ML');
+ if(t)try{return JSON.parse(t);}catch(err){}
+ const m=evaluarML(ejemplos);props.setProperty('METRICAS_ML',JSON.stringify(m));return m;
+}
+// Reentrenar en segundo plano (≈1 min después), para que el teléfono no espere. Un solo disparador pendiente.
+function programarReentreno(){
+ try{
+  const cache=CacheService.getScriptCache();if(cache.get('REENTRENO_PROGRAMADO'))return;
+  cache.put('REENTRENO_PROGRAMADO','1',120);
+  if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='reentrenoProgramado'))
+   ScriptApp.newTrigger('reentrenoProgramado').timeBased().after(60*1000).create();
+ }catch(err){console.log('No se programó el reentrenamiento: '+err);}
+}
+function reentrenoProgramado(){
+ ScriptApp.getProjectTriggers().forEach(t=>{if(t.getHandlerFunction()==='reentrenoProgramado')ScriptApp.deleteTrigger(t);});
+ CacheService.getScriptCache().remove('REENTRENO_PROGRAMADO');
+ reentrenarModelo();
+}
 function reentrenarModelo(){
- const libro=SpreadsheetApp.openById(RETORNOS_ID),d=cargarDatos(libro),h=libro.getSheetByName('Modelo ML');
+ const libro=SpreadsheetApp.openById(RETORNOS_ID),d=cargarDatos(libro);
+ // Validación completa (lenta): se guarda para que cargarDatos no la repita en cada escaneo.
+ d.metricas=evaluarML(d.modelo.ejemplos);
+ PropertiesService.getScriptProperties().setProperty('METRICAS_ML',JSON.stringify(d.metricas));
+ invalidarModelo();
+ const h=libro.getSheetByName('Modelo ML');
  if(!h)return;
  const m=d.metricas,filas=[['Modelo','Naive Bayes categórico supervisado'],['Entrenamiento',new Date()],['Guías únicas confirmadas',m.total],['Validación','Una guía fuera del entrenamiento por prueba'],['Predicciones aceptadas en validación',m.aceptados],['Aciertos en predicciones aceptadas',m.correctos],['Precisión observada',m.precision],['Umbral de puntaje',0.98],['Soporte mínimo de ejemplos similares',3],['Actualización','Inmediata al corregir C; referencias/catálogo se refrescan cada 5 minutos'],['Límite','El puntaje del modelo no es garantía de exactitud. C permite corregir; no entrena con sus propias predicciones.'],['Paquetería','Guías confirmadas']];
  Object.entries(d.modelo.clases).forEach(([c,v])=>filas.push([c,v.n]));
@@ -225,6 +264,9 @@ function planDuplicados(actuales,inicio,guias,oldValue) {
 }
 
 // ---- Utilidades compartidas con la app ----
+// Hojas de cálculo toma como fórmula un texto que empieza con = + - @ (ej. "-llegó dos veces" → #ERROR!).
+// El apóstrofo inicial lo guarda como texto y no se ve en la celda.
+function textoSeguro(v){const s=v==null?'':String(v);return /^[=+\-@]/.test(s)?"'"+s:s;}
 function ultimaFilaGuia(h){
  const n=h.getMaxRows()-1;if(n<1)return 1;
  const v=h.getRange(2,COL.guia,n,1).getDisplayValues();
@@ -242,7 +284,7 @@ function siguienteId(h){
 function registrarBitacora(libro,id,guia,campo,anterior,nuevo,operador,motivo){
  const h=libro.getSheetByName('Bitácora');if(!h)return;
  // Una sola escritura: el apóstrofo guarda la guía como texto. La columna A tiene formato de fecha y hora.
- h.appendRow([new Date(),id,guia?"'"+String(guia):'',campo,anterior,nuevo,operador,motivo]);
+ h.appendRow([new Date(),id,guia?"'"+String(guia):'',campo,textoSeguro(anterior),textoSeguro(nuevo),textoSeguro(operador),textoSeguro(motivo)]);
 }
 // Revisa cada regla contra el Catálogo y las Referencias. Ejecutar después de editar Reglas.
 function validarReglas(){
