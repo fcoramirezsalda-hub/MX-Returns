@@ -19,7 +19,7 @@ Un criterio se marca solo cuando hay una prueba que lo cubre (`npm test` o `npm 
 
 Reglas que el código actual **todavía no cumple** (se resuelven en los bloques siguientes):
 
-- El `rid` solo se recuerda en `CacheService` (6 h, puede borrarse antes) (Bloque 1).
+- ~~El `rid` solo se recuerda en `CacheService` (6 h, puede borrarse antes)~~. Resuelto en el Bloque 1 (columna T).
 - La pantalla cuenta los escaneos por su cuenta ("N registrados") (Bloque 3).
 - Tocar un destinatario dentro de los 20 s corrige el paquete anterior (Bloque 3).
 - No hay entregas ni la opción Cliente (Bloques 2 y 3).
@@ -43,16 +43,16 @@ Revisión de la hoja "Escaneo de Retornos": 418 registros nuevos (R-000419 a R-0
 
 ## Bloque 1. Servidor: reintentos con `rid`, texto seguro y lecturas dañadas
 
-**Estado:** En curso. Parte ya estaba en el servidor publicado; se trajo al repositorio el 08/12/2026.
+**Estado:** Hecho (08/12/2026). Parte ya estaba en el servidor publicado; se trajo al repositorio ese mismo día. Falta publicarlo (Bloque 4 o cuando Francisco lo pida).
 
 - [x] `appEscanear` recuerda el `rid` de cada lectura (en `CacheService`, 6 h). Un reintento con el mismo `rid` devuelve el mismo registro, sin fila nueva. Prueba: `rid: un reintento…`.
 - [x] Dos lecturas distintas con la misma guía siguen saliendo como duplicado.
 - [x] `textoSeguro`: el texto que empieza con `=`, `+`, `-` o `@` se guarda como texto (operador, nota de duplicados, bitácora, cierre de bolsa). Prueba: `textoSeguro…`.
 - [x] La pantalla anterior (sin `rid`) sigue funcionando con el servidor nuevo.
-- [ ] Guardar el `rid` de forma permanente (columna nueva a la derecha de S, nunca en D, G, I o P), para que un reintento después de 6 h, o con la caché borrada, tampoco cree otra fila.
-- [ ] `textoSeguro` también recorta espacios, quita caracteres de control y limita la longitud.
-- [ ] H2: el botón Confirmar se desactiva y muestra "Guardando…" mientras espera la respuesta.
-- [ ] H3: una lectura que es la misma guía repetida dos veces se guarda como una sola guía.
+- [x] El `rid` se guarda de forma permanente en la columna T de Registro ("ID de lectura"; el encabezado se escribe solo la primera vez). Un reintento después de 6 h, o con la caché borrada, devuelve el mismo registro. Prueba: `rid permanente…`.
+- [x] `textoSeguro` también recorta espacios, cambia saltos de línea por espacios, quita caracteres de control y limita a 250 caracteres. Prueba: `textoSeguro recorta…`.
+- [x] H2: el botón Confirmar (y su menú) se desactiva y muestra "Guardando…" mientras espera la respuesta; toques repetidos no hacen nada. Prueba de pantalla: `Confirmar se desactiva…`.
+- [x] H3: una lectura que es la misma guía pegada dos veces (también con `]C1` en medio) se guarda como una sola guía (`unaSolaGuia`), así que también sale como duplicado. La lectura tal cual queda en la columna O. Pruebas: `una lectura con la misma guía pegada…` (servidor y pantalla).
 
 ## Bloque 2. Entregas en el servidor (`apps-script/Entregas.gs`)
 

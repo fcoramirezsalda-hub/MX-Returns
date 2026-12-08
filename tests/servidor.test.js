@@ -191,3 +191,46 @@ test('confirmar paquetería programa un solo reentrenamiento en segundo plano', 
   assert.equal(e.disparadores.filter(x => x.fn === 'reentrenoProgramado').length, 0);
   assert.ok(e.props.METRICAS_ML, 'guarda las métricas del modelo');
 });
+
+test('rid permanente: se guarda en la columna T y un reintento sin caché no crea otra fila', () => {
+  const e = crearEntorno();
+  const ctx = Object.assign(rack('Rack 4'), { rid: 'lectura-0003-abcd' });
+  const a = e.ctx.appEscanear(GUIAS.dhl, ctx);
+  assert.equal(celda(e, a.id, 20), 'lectura-0003-abcd');
+  assert.equal(e.hojas.Registro.celda(1, 20), 'ID de lectura', 'encabezado de la columna T');
+  // Se borra la caché (pasaron más de 6 h o Google la limpió).
+  for (const k of Object.keys(e.cache)) delete e.cache[k];
+  const filas = e.hojas.Registro.getLastRow();
+  const b = e.ctx.appEscanear(GUIAS.dhl, ctx);
+  assert.equal(b.tipo, 'registrado');
+  assert.equal(b.id, a.id);
+  assert.equal(b.paqueteria, a.paqueteria);
+  assert.equal(b.rack, 'Rack 4');
+  assert.equal(e.hojas.Registro.getLastRow(), filas);
+  // Sin rid (pantalla anterior) no se escribe nada en T.
+  const c = e.ctx.appEscanear(GUIAS.jt, rack(''));
+  assert.equal(celda(e, c.id, 20) ?? '', '');
+});
+
+test('textoSeguro recorta espacios, quita caracteres de control y limita la longitud', () => {
+  const e = crearEntorno();
+  assert.equal(e.ctx.textoSeguro('  llegó\n dos\tveces  '), 'llegó  dos veces');
+  assert.equal(e.ctx.textoSeguro('a\u0000b\u0007c'), 'abc');
+  assert.equal(e.ctx.textoSeguro('  =1+1'), "'=1+1", 'tras recortar sigue protegido contra fórmulas');
+  assert.equal(e.ctx.textoSeguro('x'.repeat(1000)).length, 250);
+});
+
+test('una lectura con la misma guía pegada dos veces se guarda como una sola guía', () => {
+  const e = crearEntorno();
+  const doble = GUIAS.jt + GUIAS.jt;
+  const a = e.ctx.appEscanear(doble, rack(''));
+  assert.equal(a.tipo, 'registrado');
+  assert.equal(a.guia, GUIAS.jt);
+  assert.equal(a.paqueteria, 'J&T');
+  assert.equal(celda(e, a.id, 15), doble, 'la lectura original queda en O');
+  assert.equal(e.ctx.appEscanear(GUIAS.jt, rack('')).tipo, 'duplicado');
+  assert.equal(e.ctx.appEscanear(GUIAS.dhl + ']C1' + GUIAS.dhl, rack('')).guia, GUIAS.dhl);
+  // Una guía normal con mitades distintas no cambia.
+  assert.equal(e.ctx.unaSolaGuia('ABCDEFGH12345678'), 'ABCDEFGH12345678');
+  assert.equal(e.ctx.unaSolaGuia('12341234'), '12341234', 'mitades cortas no se tocan');
+});

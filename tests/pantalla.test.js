@@ -75,6 +75,35 @@ test('una guía ambigua se confirma con el menú de paquetería', async () => {
   assert.equal(f[17], 'Confirmado');
 });
 
+test('Confirmar se desactiva mientras guarda: un solo cambio aunque se toque varias veces (H2)', async () => {
+  const guia = '9990004321';
+  await escanear(guia);
+  const id = filaDeGuia(guia)[10];
+  // La respuesta de appActualizar tarda 800 ms, como con mala señal.
+  await pagina.route('**/api', async ruta => {
+    if ((ruta.request().postData() || '').includes('appActualizar')) await espera(800);
+    await ruta.continue();
+  });
+  await pagina.selectOption('#actual .conf select', 'Estafeta');
+  await pagina.click('#actual .conf .btn.ok');
+  const boton = pagina.locator('#actual .conf .btn.ok');
+  assert.equal(await boton.isDisabled(), true);
+  assert.equal((await boton.textContent()).trim(), 'Guardando…');
+  await pagina.evaluate(i => { confirmarPaq(i, false, 'a'); confirmarPaq(i, false, 'a'); }, id);
+  await espera(1200);
+  await pagina.unroute('**/api');
+  const cambios = entorno.hojas['Bitácora'].datos.filter(f => f && f[1] === id && f[3] === 'Paquetería');
+  assert.equal(cambios.length, 1);
+  assert.equal(filaDeGuia(guia)[17], 'Confirmado');
+});
+
+test('una lectura con la guía pegada dos veces sale como duplicado en la sesión (H3)', async () => {
+  await escanear(GUIAS.jt);
+  await escanear(GUIAS.jt + GUIAS.jt);
+  assert.equal(await pagina.evaluate(() => S.items[0].tipo), 'duplicado');
+  assert.equal(registro().filter(f => String(f[1]) === GUIAS.jt).length, 1);
+});
+
 test('el rack de un paquete grande se asigna después con el menú', async () => {
   await escanear(GUIAS.jt);
   await pagina.selectOption('#actual .rackSel select', 'Rack 5');

@@ -123,7 +123,7 @@ main{padding:10px 12px 90px}
 </div>
 <script>
 const S={operador:localGet('op')||'',destinatario:localGet('dest')||'BringGo',tipo:localGet('tipo')||'Rack',rack:localGet('rack')||'',
- cfg:null,resumen:{racks:{}},cola:[],procesando:false,items:[],actual:null,vistos:{},n:0,elegidas:{}};
+ cfg:null,resumen:{racks:{}},cola:[],procesando:false,items:[],actual:null,vistos:{},n:0,elegidas:{},guardando:{}};
 function localGet(k){try{return localStorage.getItem('ret_'+k);}catch(e){return null;}}
 function localSet(k,v){try{localStorage.setItem('ret_'+k,v);}catch(e){}}
 const $=id=>document.getElementById(id);
@@ -249,7 +249,9 @@ function encolar(raw){
 // Identificador de cada lectura: si se pierde la respuesta y se reintenta, el servidor reconoce su propio registro.
 function nuevoRid(){try{if(crypto.randomUUID)return crypto.randomUUID();}catch(e){}
  return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);}
+// Igual que normalizar + unaSolaGuia + llaveDuplicado del servidor.
 function claveLocal(raw){let g=String(raw).replace(/^\]C1/i,'').replace(/[\s\x1d]/g,'').toUpperCase();
+ const s=g.replace(/\]C1/g,''),n=s.length/2;if(Number.isInteger(n)&&n>=8&&s.slice(0,n)===s.slice(n))g=s.slice(0,n);
  if(/^JJD/.test(g))return g.slice(1);
  if(/^(?:\d{20}00\d{12}|96\d{32})$/.test(g)){const t=g.slice(20);return t.startsWith('00')?t.slice(2):t;}
  return g;}
@@ -282,8 +284,11 @@ function ubicTxt(it){if(it.destinatario!=='BringGo')return it.destinatario||'Sin
 function elegido(it){return S.elegidas[it.id]!==undefined?S.elegidas[it.id]:(it.sugerencia||(it.paqueteria!=='Por identificar'?it.paqueteria:''));}
 function selectorPaq(it,pre){pre=pre||'a';const val=elegido(it);
  const ops=S.cfg.paqueterias.map(p=>`<option ${p===val?'selected':''}>${esc(p)}</option>`).join('');
- return `<div class="conf"><select id="sel_${pre}_${it.id}" onchange="S.elegidas['${it.id}']=this.value"><option value="">Elegir paquetería…</option>${ops}</select><button class="btn ok" onclick="confirmarPaq('${it.id}',false,'${pre}')">Confirmar</button></div>`;
+ const g=!!S.guardando[it.id];
+ return `<div class="conf"><select id="sel_${pre}_${it.id}" onchange="S.elegidas['${it.id}']=this.value" ${g?'disabled':''}><option value="">Elegir paquetería…</option>${ops}</select><button class="btn ok" onclick="confirmarPaq('${it.id}',false,'${pre}')" ${g?'disabled':''}>${g?'Guardando…':'Confirmar'}</button></div>`;
 }
+// Mientras se guarda una confirmación, su botón queda desactivado (evita toques repetidos, H2).
+function marcarGuardando(id,si){if(si)S.guardando[id]=true;else delete S.guardando[id];pintarActual();pintarLista();pintarPend();}
 function corregirUbicacion(){if(S.actual){S.actual.ts=Date.now();pintarActual();toast('Toca destinatario o rack para corregir '+S.actual.id,'ok');}}
 function pintarActual(){
  if(menuAbiertoEn('actual')){redibujar.actual=true;return;}redibujar.actual=false;
@@ -301,9 +306,10 @@ function textoVentana(a){return enVentana(a)?'Tocar destinatario o rack ahora co
 setInterval(()=>{const a=S.actual;if(a&&a.ts&&!a.ventanaVencida&&!enVentana(a)){a.ventanaVencida=true;const v=$('ventanaTxt');if(v)v.innerHTML=textoVentana(a);}
  if(a&&enVentana(a))a.ventanaVencida=false;},1000);
 function confirmarPaq(id,forzar,pre,valor){
+ if(S.guardando[id])return;
  const sel=$('sel_'+pre+'_'+id),p=valor||(sel&&sel.value);if(!p){toast('Elige la paquetería','warn');return;}
- S.elegidas[id]=p;
- run('appActualizar',id,{paqueteria:p,forzar:!!forzar},S.operador).then(r=>{
+ S.elegidas[id]=p;marcarGuardando(id,true);
+ run('appActualizar',id,{paqueteria:p,forzar:!!forzar},S.operador).finally(()=>marcarGuardando(id,false)).then(r=>{
   if(r.conflicto){modal(`<h3>¿Confirmar ${esc(p)}?</h3><p>La guía tiene formato de <b>${esc(r.formato.join(' / '))}</b>.</p>
    <div class="opts"><button onclick="cerrarModal();confirmarPaq('${id}',true,'${pre}',S.elegidas['${id}'])">Sí, es ${esc(p)}</button><button onclick="cerrarModal();foco()">Cancelar</button></div>`,true);return;}
   if(!r.ok){toast(r.error,'err');return;}

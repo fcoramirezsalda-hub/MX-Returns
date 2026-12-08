@@ -104,7 +104,7 @@ function resumenRacks(libro){
 // ---- Escaneo ----
 // ctx: {operador, destinatario, tipo:'Rack'|'Bolsa', rack}
 function appEscanear(raw,ctx){
- const lectura=String(raw||''),g=normalizar(lectura);
+ const lectura=String(raw||''),g=unaSolaGuia(normalizar(lectura));
  if(!g)return {tipo:'vacio'};
  const libro=libroRetornos();
  // cargarDatos solo lee y puede tardar (reconstruye el modelo cada 5 min): se hace antes de tomar el bloqueo.
@@ -112,13 +112,17 @@ function appEscanear(raw,ctx){
  const rackPedido=ctx&&ctx.rack&&rackValido(libro,ctx.rack)?ctx.rack:'';
  // rid: identificador de la lectura que manda el teléfono. Si la respuesta se perdió y el teléfono
  // reintenta, se devuelve el mismo registro en vez de marcarlo como duplicado de sí mismo.
- const rid=ctx&&/^[A-Za-z0-9-]{8,40}$/.test(String(ctx.rid||''))?'RID_'+ctx.rid:'';
+ // Se busca primero en la caché (rápido, 6 h) y luego en la columna T de Registro (permanente).
+ const ridLectura=ctx&&/^[A-Za-z0-9][A-Za-z0-9-]{7,39}$/.test(String(ctx.rid||''))?String(ctx.rid):'';
+ const rid=ridLectura?'RID_'+ridLectura:'';
  const lock=LockService.getScriptLock();lock.waitLock(30000);
  try{
   if(rid){const previo=CacheService.getScriptCache().get(rid);if(previo)return JSON.parse(previo);}
   const h=libro.getSheetByName('Registro'),u=ultimaFilaGuia(h),k=llaveDuplicado(g);
   if(u>=2){
-   const filas=h.getRange(2,1,u-1,COL.id).getDisplayValues();
+   const filas=h.getRange(2,1,u-1,COL.rid).getDisplayValues();
+   if(ridLectura)for(let i=filas.length-1;i>=0;i--)
+    if(filas[i][COL.rid-1]===ridLectura)return respuestaDeFila(libro,d,i+2,filas[i]);
    for(let i=0;i<filas.length;i++){
     if(filas[i][1]&&llaveDuplicado(filas[i][1])===k)
      return {tipo:'duplicado',guia:g,lectura,clave:k,original:{fila:i+2,id:filas[i][COL.id-1],fecha:filas[i][0],paqueteria:filas[i][2],rack:filas[i][COL.rack-1]}};
@@ -142,6 +146,10 @@ function appEscanear(raw,ctx){
   h.getRange(fila,COL.rack,1,5).setValues([[rack,id,destinatario,tipo,bolsa]]);
   h.getRange(fila,COL.lectura).setNumberFormat('@').setValue(lectura);
   h.getRange(fila,COL.confianza,1,3).setValues([[est.confianza,est.estado,'PDA']]);
+  if(ridLectura){
+   if(!h.getRange(1,COL.rid).getDisplayValue())h.getRange(1,COL.rid).setValue('ID de lectura');
+   h.getRange(fila,COL.rid).setNumberFormat('@').setValue(ridLectura);
+  }
   SpreadsheetApp.flush();
   const out={tipo:'registrado',id,fila,guia:g,paqueteria:res.carrier,metodo:res.metodo,estado:est.estado,confianza:est.confianza,
    sugerencia,destinatario,sugerenciaDestino:sugerirDestinatario(g,d),rack,ubicacion:tipo,bolsa,
@@ -150,6 +158,20 @@ function appEscanear(raw,ctx){
   if(rid)try{CacheService.getScriptCache().put(rid,JSON.stringify(out),21600);}catch(err){console.log(err);}
   return out;
  }finally{lock.releaseLock();}
+}
+
+// Respuesta de un reintento cuyo rid ya está en la columna T (la caché se borró o pasaron más de 6 h).
+// Se arma con lo que hay hoy en la fila, igual que la respuesta original de appEscanear.
+function respuestaDeFila(libro,d,fila,f){
+ const g=f[COL.guia-1],paq=f[COL.paqueteria-1],estado=f[COL.estado-1];
+ let sugerencia='';
+ if(estado!=='Confirmado'&&d.modelo){const ml=predecirML(normalizar(g),d.modelo);if(ml&&ml.puntaje>=0.5&&ml.carrier!=='Por identificar')sugerencia=ml.carrier;}
+ const conf=Number(String(f[COL.confianza-1]).replace('%',''));
+ return {tipo:'registrado',id:f[COL.id-1],fila,guia:g,paqueteria:paq,metodo:f[COL.metodo-1],estado,
+  confianza:f[COL.confianza-1]===''||isNaN(conf)?'':(conf>1?conf/100:conf),
+  sugerencia,destinatario:f[COL.destinatario-1],sugerenciaDestino:sugerirDestinatario(g,d),rack:f[COL.rack-1],
+  ubicacion:f[COL.tipo-1],bolsa:f[COL.bolsa-1],racksSugeridos:racksDe(mapaRacks(libro),paq),
+  formato:paqueteriasPorFormato(g,d),fecha:(/\d{1,2}:\d{2}:\d{2}/.exec(f[COL.fecha-1])||[''])[0],reintento:true};
 }
 
 // ---- Cambios a un paquete ya registrado ----
