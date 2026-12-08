@@ -471,7 +471,7 @@ function pintarFoto(){
  const f=S.foto||{estado:'no'},box=$('fotoBox');box.classList.toggle('hide',f.estado==='no');$('nuevoBtn').disabled=!puedeSeguir();
  if(f.estado==='no')return;
  const vista=$('fotoVista');vista.classList.toggle('hide',!f.vista);if(f.vista)vista.src=f.vista;
- const txt={pendiente:'Toma una foto de todos los paquetes de esta entrega.',subiendo:'Subiendo foto… puede tardar unos segundos.',
+ const txt={pendiente:'Toma una sola foto donde se vean todos los paquetes de esta entrega.',subiendo:'Subiendo foto… puede tardar unos segundos.',
   lista:'✓ Foto guardada: '+(f.nombre||''),error:'No se guardó la foto: '+(f.error||''),omitida:'Entrega cerrada sin foto (anotado en Bitácora).'}[f.estado];
  $('fotoEstado').textContent=txt;$('fotoEstado').style.color=f.estado==='error'?'var(--err)':f.estado==='lista'?'var(--ok)':'';
  $('fotoAcciones').innerHTML=f.estado==='pendiente'?`<button class="btn ancho grande" onclick="$('fotoInput').click()">📸 Tomar foto</button>

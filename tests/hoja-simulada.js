@@ -196,7 +196,7 @@ function crearEntorno(opciones = {}) {
           getName: () => 'Retornos',
           createFile: blob => {
             const n = archivos.push(blob);
-            return { getName: () => blob.nombre, getId: () => 'ARCHIVO-' + n, getUrl: () => 'https://drive.example/archivo/' + n };
+            return { getName: () => blob.nombre, getId: () => 'ARCHIVO-' + n, getUrl: () => 'https://drive.example/archivo/' + n, setTrashed: v => { blob.papelera = v; } };
           },
         };
       },

@@ -418,6 +418,34 @@ test('foto: se guarda en la carpeta de Drive con fecha, paquetería e ID, y qued
   assert.equal(otra.reintento, true);
   assert.equal(otra.url, r.url);
   assert.equal(e.archivos.length, 1);
+  // Con una foto basta: otra foto (otro rid) no se sube y se devuelve la primera.
+  const segunda = e.ctx.appFotoEntrega(id, FOTO, 'image/jpeg', 'foto-0009-otra', 'Operador Dos');
+  assert.equal(segunda.ok, true);
+  assert.equal(segunda.url, r.url);
+  assert.equal(e.archivos.length, 1);
+  assert.equal(e.ctx.appEntrega(id).fotos, 1);
+});
+
+test('foto: si dos teléfonos suben a la vez, queda una sola y la otra va a la papelera', () => {
+  const e = crearEntorno();
+  const { id } = abrir(e, 'DHL');
+  e.ctx.appCerrarEntrega(id, null, 0, 'Operador Uno');
+  // Simula que mientras se subía la segunda, la primera ya quedó guardada.
+  const leer = e.ctx.leerEntregaProp;
+  let primera;
+  e.ctx.leerEntregaProp = x => {
+    const ent = leer(x);
+    if (!primera) { primera = true; e.ctx.leerEntregaProp = leer;
+      e.ctx.appFotoEntrega(id, FOTO, 'image/jpeg', 'foto-0010-aaaa', 'Operador Uno'); e.ctx.leerEntregaProp = leer; }
+    return ent;
+  };
+  const r = e.ctx.appFotoEntrega(id, FOTO, 'image/jpeg', 'foto-0011-bbbb', 'Operador Dos');
+  e.ctx.leerEntregaProp = leer;
+  assert.equal(r.ok, true);
+  assert.equal(e.archivos.length, 2);
+  assert.equal(e.archivos.filter(a => !a.papelera).length, 1);
+  assert.equal(e.ctx.appEntrega(id).fotos, 1);
+  assert.equal(bitacora(e, id).filter(x => x[3] === 'Foto').length, 1);
 });
 
 test('foto: rechaza datos que no son imagen, entregas que no existen y la falta de carpeta', () => {

@@ -137,7 +137,8 @@ function appFotoEntrega(id,base64,tipo,rid,operador){
  const b=String(base64||'').replace(/^data:[^,]*,/,'');
  if(!b||b.length>FOTO_MAX_BASE64||!/^[A-Za-z0-9+/]+={0,2}$/.test(b))return {ok:false,error:'La foto no es válida o es demasiado grande'};
  const r=/^[A-Za-z0-9][A-Za-z0-9-]{7,39}$/.test(String(rid||''))?String(rid):'';
- const ya=f=>r&&(f.fotos||[]).find(x=>x.rid===r);
+ // Una sola foto por entrega: si ya hay una (reintento o segundo teléfono), se devuelve esa y no se sube otra.
+ const ya=f=>(f.fotos||[])[0];
  if(ya(e0)){const f=ya(e0);return {ok:true,id,nombre:f.nombre,url:f.url,reintento:true};}
  const carpeta=PropertiesService.getScriptProperties().getProperty('CARPETA_FOTOS');
  if(!carpeta)return {ok:false,error:'Falta configurar la carpeta de fotos (configurarFotos en el editor de Apps Script).'};
@@ -147,7 +148,9 @@ function appFotoEntrega(id,base64,tipo,rid,operador){
  const libro=libroRetornos(),lock=LockService.getScriptLock();lock.waitLock(30000);
  try{
   const e=leerEntregaProp(id);
-  e.fotos=(e.fotos||[]).concat([{rid:r,nombre,url:archivo.getUrl()}]);delete e.sinFoto;
+  // Otro teléfono subió la foto mientras esta subía: se tira la segunda y se devuelve la primera.
+  if(ya(e)){archivo.setTrashed(true);const f=ya(e);return {ok:true,id,nombre:f.nombre,url:f.url,reintento:true};}
+  e.fotos=[{rid:r,nombre,url:archivo.getUrl()}];delete e.sinFoto;
   guardarEntregaProp(e);
   registrarBitacora(libro,id,'','Foto','',archivo.getUrl(),operador,nombre);
   return {ok:true,id,nombre,url:archivo.getUrl()};

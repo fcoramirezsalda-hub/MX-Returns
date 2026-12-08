@@ -122,6 +122,7 @@ Pedido de Francisco: al cerrar una entrega de una paquetería, tomar una foto de
 - [x] La foto se reduce en el teléfono (lado mayor 1600 px, JPG) antes de subir.
 - [x] Nombre del archivo: `2026-12-08 14-32 DHL E-000012.jpg` (fecha y hora de México, paquetería e ID de la entrega para no repetir nombres).
 - [x] El ID de la carpeta va en Propiedades del script (`CARPETA_FOTOS`), **no en el código**: el repositorio es público y las fotos muestran guías reales. Se guarda en Configuración del proyecto y se ejecuta `configurarFotos()` desde el editor (solo editor): revisa la carpeta y pide el permiso de Drive.
+- [x] **Una sola foto por entrega** (pedido de Francisco): si ya hay una, el servidor devuelve esa y no sube otra; si dos teléfonos suben a la vez, la segunda va a la papelera de Drive.
 - [x] Cada envío lleva un `rid`: un reintento no sube la foto dos veces. La subida a Drive se hace fuera del bloqueo para no detener los escaneos de otros teléfonos.
 - [x] La foto queda en Bitácora (campo "Foto", con el enlace y el nombre del archivo).
 - [x] Si falla la subida: "Reintentar" (misma foto) o "Tomar otra foto". Si no se puede tomar: "Continuar sin foto" con motivo opcional, anotado en Bitácora.
