@@ -281,8 +281,21 @@ function setDest(d){S.destinatario=d;localSet('dest',d);pintarDest();foco();}
 function ctxActual(){return {operador:S.operador,destinatario:S.destinatario,entrega:S.entrega?S.entrega.id:''};}
 
 // ---- Escaneo: la entrada nunca se bloquea; las lecturas se procesan en cola ----
+const LECTOR_MS=60;
+function tomarDelCampo(){clearTimeout(sinEnter.timer);const v=$('scan').value;$('scan').value='';sinEnter={timer:null,largo:0,ultimo:0,rapido:true};if(v.trim())encolar(v);}
 $('scan').addEventListener('keydown',ev=>{
- if(ev.key==='Enter'||ev.key==='Tab'){ev.preventDefault();const v=$('scan').value;$('scan').value='';if(v.trim())encolar(v);}
+ if(ev.key==='Enter'||ev.key==='Tab'){ev.preventDefault();tomarDelCampo();}
+});
+// PDA en "Inputbox Mode" sin terminador (Terminator: None): el lector pone la guía en el campo sin mandar Enter.
+// Si llegó de golpe (6 o más caracteres en un solo evento) o tecla por tecla muy rápido, se toma sola al terminar.
+// Escritura a mano (lenta) no se envía: espera Enter.
+let sinEnter={timer:null,largo:0,ultimo:0,rapido:true};
+$('scan').addEventListener('input',()=>{
+ const v=$('scan').value,ahora=Date.now(),salto=v.length-sinEnter.largo;
+ if(sinEnter.largo&&ahora-sinEnter.ultimo>LECTOR_MS&&salto<6)sinEnter.rapido=false;
+ sinEnter.largo=v.length;sinEnter.ultimo=ahora;clearTimeout(sinEnter.timer);
+ if(!v.trim()){sinEnter={timer:null,largo:0,ultimo:0,rapido:true};return;}
+ if(v.trim().length>=6&&sinEnter.rapido)sinEnter.timer=setTimeout(tomarDelCampo,salto>=6?120:300);
 });
 function encolar(raw){
  if(!S.operador){elegirOperador();toast('Elige operador antes de escanear','warn');return;}
@@ -661,7 +674,7 @@ function foco(){if(S.paso==='escaneo'&&!camAbierta&&!modalAbierto&&document.acti
 // El lector escribe como teclado: muchos caracteres seguidos (menos de LECTOR_MS entre teclas) y Enter.
 // Si el foco no está en el campo de escaneo (menú abierto, diálogo, nota), esas teclas se capturan aquí
 // para que la lectura no se pierda ni se escriba dentro del menú o de la nota.
-const LECTOR_MS=60;let lb={txt:'',ultimo:0,rapidas:0,el:null,valorInicial:null};
+let lb={txt:'',ultimo:0,rapidas:0,el:null,valorInicial:null};
 document.addEventListener('keydown',ev=>{
  if(ev.target===$('scan'))return;
  const ahora=Date.now(),t=ev.target,editable=t&&(t.tagName==='TEXTAREA'||t.tagName==='INPUT');

@@ -248,6 +248,27 @@ test('escanear en una entrega cerrada desde otro teléfono queda SIN GUARDAR', a
   assert.equal(filaDeGuia(GUIAS.fedex), undefined);
 });
 
+test('PDA sin terminador (Inputbox Mode, Terminator None): la guía se toma sola, sin Enter', async () => {
+  // Empieza limpio: la prueba anterior deja una entrega cerrada desde otro teléfono.
+  await pagina.evaluate(() => { localStorage.setItem('ret_entrega', ''); localStorage.setItem('ret_fotoPendiente', ''); });
+  await pagina.reload();
+  await pagina.waitForSelector('#paqs button');
+  await abrir('Estafeta');
+  const antes = registro().length;
+  // El lector pone todo el texto de una vez, sin tecla Enter.
+  await pagina.evaluate(() => { const c = $('scan'); c.focus(); c.value = 'SINENTER0001'; c.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: 'SINENTER0001' })); });
+  await pagina.waitForFunction(() => $('scan').value === '' && !S.procesando && !S.cola.length);
+  await espera(200);
+  assert.equal(registro().length, antes + 1);
+  assert.ok(filaDeGuia('SINENTER0001'));
+  // Escribir a mano, lento, no se envía solo.
+  await pagina.type('#scan', 'ABC123456', { delay: 150 });
+  await espera(600);
+  assert.equal(await pagina.inputValue('#scan'), 'ABC123456');
+  assert.equal(registro().length, antes + 1);
+  await pagina.fill('#scan', '');
+});
+
 test('/hoja muestra lo guardado', async () => {
   const p = await contexto.newPage();
   await p.goto(url + 'hoja');
