@@ -183,5 +183,6 @@ Pedido de Francisco: probar con un APK llamado RetornosMX, con el logo de Bringg
 - [x] Pruebas de pantalla: QR de configuración leído con el láser, QR con otra URL rechazado, lecturas por Broadcast (29 de pantalla en total: 19 + 10 de arranque).
 - [x] Workflow `.github/workflows/apk.yml`: compila el APK en GitHub Actions y lo deja para descargar.
 - [x] Instalado en un PDA (descarga con QR desde GitHub Pages, `descargas/RetornosMX.apk`), configurado y con una entrega subida (E-000003).
+- [x] APK 1.0.1 (guía desde el código 2D) instalado encima del 1.0.0 sin perder lo guardado (09/12/2026). Servidor publicado con el mismo arreglo (`Código.gs` e `Index.html`, revisados iguales al repositorio).
 - [ ] Probar el lector en modo Broadcast.
 - [ ] Antes de usarlo en producción: firma fija del APK (llave guardada como secreto en GitHub). Hoy es un APK de prueba (firma de depuración): para actualizarlo con otra firma hay que desinstalarlo, y eso borra lo guardado en el teléfono, así que primero se sube la entrega pendiente.
