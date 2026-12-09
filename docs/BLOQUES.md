@@ -114,7 +114,7 @@ Decisión de Francisco (08/12/2026): **por ahora no hay organización por rack n
 
 ## Bloque 6. Foto de los paquetes al cerrar una entrega de paquetería
 
-**Estado:** Hecho en el repositorio (08/12/2026). Falta publicarlo y autorizar Drive (ver `README.md`).
+**Estado:** Publicado (09/12/2026): servidor en Apps Script (nueva versión, carpeta configurada) y pantalla en GitHub Pages. Falta la primera prueba en un PDA.
 
 Pedido de Francisco: al cerrar una entrega de una paquetería, tomar una foto de los paquetes recibidos y guardarla en la carpeta "Retornos" de Drive, con la fecha y la paquetería en el nombre. Puede tardar un poco más: es el último paso antes de un nuevo escaneo.
 
