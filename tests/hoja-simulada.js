@@ -113,6 +113,11 @@ const GUIAS = {
   jt: 'JMX999900000001',
   ambigua: '9990001234',                           // 10 dígitos: el formato no decide
 };
+// Código 2D de una etiqueta FedEx (formato "[)>", datos inventados): trae la guía de 34 cifras en el campo 31Z.
+const GS = '\x1d', RS = '\x1e';
+const FEDEX_2D = '[)>' + RS + '01' + GS + '0299999' + GS + '484' + GS + '20' + GS + '9999000000010455' + GS + 'FDE' + GS + '999999999' +
+  GS + '331' + GS + GS + '1/1' + GS + '1.00KG' + GS + 'N' + GS + 'CALLE FALSA 123' + GS + 'CIUDAD' + GS + 'NL' + GS + 'DESTINO PRUEBA' + RS +
+  '06' + GS + '31Z' + GUIAS.fedex + GS + '32Z02' + RS + '09' + GS + 'FDX' + GS + 'z' + GS + '8' + '\x04';
 
 function datosBase() {
   const catalogos = [['Destinatario', '', 'Rack', '', 'Tipo de ubicación', '', 'Estado', '', 'Operador', '', 'Paquetería', '', 'Capacidad de bolsa (L)', '', 'Rack (paquetes chicos)', 'Paqueterías del rack']];
@@ -235,4 +240,4 @@ function crearEntorno(opciones = {}) {
   };
 }
 
-module.exports = { crearEntorno, datosBase, GUIAS, RACKS, Hoja };
+module.exports = { crearEntorno, datosBase, GUIAS, FEDEX_2D, RACKS, Hoja };

@@ -2,7 +2,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { crearEntorno, GUIAS } = require('./hoja-simulada');
+const { FEDEX_2D, crearEntorno, GUIAS } = require('./hoja-simulada');
 
 const BOLSA = { operador: 'Operador Uno', destinatario: 'BringGo', tipo: 'Bolsa' };
 const rack = r => ({ operador: 'Operador Uno', destinatario: 'BringGo', tipo: 'Rack', rack: r });
@@ -640,4 +640,20 @@ test('subir entrega: nunca escribe en las columnas de fórmulas (D, G, I, P) y a
   const claves = plano(e.ctx.appInicio('', '')).claves;
   assert.ok(claves.includes(GUIAS.dhl.slice(1)), 'DHL sin la J');
   assert.equal(claves.length, 3);
+});
+
+test('código 2D de la etiqueta FedEx: se guarda la guía de 34 cifras y se identifica como FedEx', () => {
+  const e = crearEntorno();
+  const r = plano(e.ctx.appSubirEntrega(lote({ lecturas: [
+    { rid: 'lec-2d01-aaaa', raw: FEDEX_2D + FEDEX_2D, destinatario: 'Shipping Factory' }, // a veces llega dos veces pegado
+    { rid: 'lec-2d02-aaaa', raw: GUIAS.fedex05, destinatario: 'BringGo' },               // mismo rastreo: duplicado
+  ] })));
+  assert.equal(r.ok, true, r.error);
+  const filas = e.filas('Registro').slice(1).filter(f => f[1]);
+  assert.equal(filas.length, 1);
+  assert.equal(filas[0][1], GUIAS.fedex);
+  assert.equal(filas[0][2], 'FedEx');
+  assert.equal(filas[0][17], 'Confirmado');
+  assert.equal(e.ctx.guiaDe2D('[)>' + '\x1e' + '01' + '\x1d' + 'X' + '\x1d' + 'Y' + '\x1d' + '1Z999AA10123456784' + '\x1d'), '1Z999AA10123456784');
+  assert.equal(e.ctx.guiaDe2D(GUIAS.dhl), GUIAS.dhl);
 });

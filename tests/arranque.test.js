@@ -153,3 +153,15 @@ test('app de Android: las lecturas por Broadcast (escaneoNativo) entran al lote 
   assert.match(await p.textContent('#conteo'), /Por subir: 2/);
   await p.context().close();
 });
+
+test('el código 2D de la etiqueta FedEx se convierte en la guía de 34 cifras al escanear', async () => {
+  const { FEDEX_2D, GUIAS } = require('./hoja-simulada');
+  const p = await abrirPda();
+  await p.click('#mbox >> text=Operador Uno');
+  await p.click('#paqs button:text-is("FedEx")');
+  await p.waitForFunction(() => S.paso === 'escaneo');
+  await p.evaluate(c => { escaneoNativo(c); escaneoNativo(c); }, FEDEX_2D);
+  const r = await p.evaluate(() => [S.lote.lecturas.length, guiaLocal(S.lote.lecturas[0].raw)]);
+  assert.deepEqual(r, [1, GUIAS.fedex], 'la segunda lectura del mismo código es duplicado');
+  await p.context().close();
+});

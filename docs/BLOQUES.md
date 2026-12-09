@@ -161,7 +161,9 @@ Pedido de Francisco: para ahorrar tiempo, el PDA junta los escaneos y los sube a
 - [x] Sin red al abrir: con la configuración guardada se puede escanear; la entrega se sube al terminar.
 - [x] Pruebas: 6 del servidor (subida, reintento, duplicados, SF y sin foto, rechazos, columnas de fórmulas) y las de pantalla reescritas para el flujo nuevo (19 + 7 de arranque).
 - [x] Primera prueba en un PDA con el APK (09/12/2026): entrega E-000003 de PaqueteExpress, 2 guías nuevas con la hora de cada escaneo, fórmulas D, G, I y P calculadas, cierre en Bitácora y foto en Drive.
-- [ ] Probar en un PDA: 30 guías seguidas, cerrar la app a la mitad, subir con Wi‑Fi débil.
+- [x] Prueba grande en un PDA (09/12/2026): E-000005 (15 guías) y E-000006 (72 guías), todas subidas, con la hora de cada escaneo y la foto en la unidad compartida.
+- [x] Encontrado en la prueba: el láser leyó el código 2D de una etiqueta FedEx (formato `[)>`, con dirección y peso) y quedó como guía "Por identificar" (R-000857). Ahora la pantalla y el servidor sacan la guía de ese código (`guiaDe2D`: campo 31Z de FedEx, 1Z de UPS) y quitan los caracteres de control. APK 1.0.1.
+- [ ] Subir con Wi‑Fi débil.
 
 Cambio de reglas (Francisco, 09/12/2026): durante el escaneo la pantalla cuenta en el teléfono; el total oficial es el del servidor al subir. Ver `CLAUDE.md`.
 

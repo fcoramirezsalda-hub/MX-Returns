@@ -32,7 +32,18 @@ function actualizarRegistro(){
   SpreadsheetApp.flush();console.log('Registro actualizado: '+filas.length+' filas; fechas conservadas.');
  }finally{lock.releaseLock();}
 }
-function normalizar(v){return String(v||'').replace(/^\]C1/i,'').replace(/[\s\x1d]/g,'').toUpperCase();}
+function normalizar(v){return String(guiaDe2D(v)||'').replace(/^\]C1/i,'').replace(/[\s\x00-\x1f\x7f]/g,'').toUpperCase();}
+// El láser a veces lee el código 2D grande de la etiqueta (formato "[)>", con dirección, peso, etc.) en vez del
+// código de barras. De ahí se saca la guía: FedEx trae el código de 34 cifras en el campo 31Z; UPS trae 1Z…;
+// si no, el campo de rastreo de FedEx (5.º campo, 12 cifras). Si no se reconoce, se deja como llegó.
+function guiaDe2D(v){
+ const s=String(v||'');if(!/^\s*\[\)>/.test(s))return s;
+ const fdx=s.match(/31Z(\d{34})/);if(fdx)return fdx[1];
+ const ups=s.match(/1Z[0-9A-Z]{16}/);if(ups)return ups[0];
+ const c=s.split(/[\x1d\x1e]/);
+ if(/FD[EX]/.test(s)&&c[5]&&/^\d{12}/.test(c[5]))return c[5].slice(0,12);
+ return s;
+}
 // Algunos lectores mandan la misma guía dos veces pegada en una sola lectura (X+X, a veces con ]C1 en medio).
 // Si las dos mitades son iguales (8 caracteres o más cada una) se toma una sola.
 function unaSolaGuia(g){
