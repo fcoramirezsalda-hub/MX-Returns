@@ -35,9 +35,13 @@ function actualizarRegistro(){
 function normalizar(v){return String(guiaDe2D(v)||'').replace(/^\]C1/i,'').replace(/[\s\x00-\x1f\x7f]/g,'').toUpperCase();}
 // El láser a veces lee el código 2D grande de la etiqueta (formato "[)>", con dirección, peso, etc.) en vez del
 // código de barras. De ahí se saca la guía: FedEx trae el código de 34 cifras en el campo 31Z; UPS trae 1Z…;
-// si no, el campo de rastreo de FedEx (5.º campo, 12 cifras). Si no se reconoce, se deja como llegó.
+// si no, el campo de rastreo de FedEx (5.º campo, 12 cifras). El de Estafeta separa los campos con "|" y la
+// guía va primero. Si no se reconoce, se deja como llegó.
 function guiaDe2D(v){
- const s=String(v||'');if(!/^\s*\[\)>/.test(s))return s;
+ const s=String(v||'');
+ // Estafeta: campos separados por "|"; el primero es la guía de 22 caracteres (lo demás es dirección, peso, etc.).
+ if(s.includes('|')){const g=s.split('|')[0].replace(/[\s\x00-\x1f\x7f]/g,'');if(/^[0-9A-Z]{22}$/i.test(g))return g;}
+ if(!/^\s*\[\)>/.test(s))return s;
  const fdx=s.match(/31Z(\d{34})/);if(fdx)return fdx[1];
  const ups=s.match(/1Z[0-9A-Z]{16}/);if(ups)return ups[0];
  const c=s.split(/[\x1d\x1e]/);

@@ -240,4 +240,6 @@ function crearEntorno(opciones = {}) {
   };
 }
 
-module.exports = { crearEntorno, datosBase, GUIAS, FEDEX_2D, RACKS, Hoja };
+// Código 2D de una etiqueta Estafeta (datos inventados): campos separados por "|"; la guía va primero.
+const ESTAFETA_2D = GUIAS.estafeta + '|POR TIERRA|||a|F|1|99999|Ciudad|Sin Garantia|Remitente Prueba|Destino Prueba|Calle Falsa 123|Colonia|CIUDAD|NLE|5200000000|2.0|||||||20261208||||z|S|2|Nombre Prueba||';
+module.exports = { crearEntorno, datosBase, GUIAS, FEDEX_2D, ESTAFETA_2D, RACKS, Hoja };

@@ -165,3 +165,16 @@ test('el código 2D de la etiqueta FedEx se convierte en la guía de 34 cifras a
   assert.deepEqual(r, [1, GUIAS.fedex], 'la segunda lectura del mismo código es duplicado');
   await p.context().close();
 });
+
+test('dos guías DHL pegadas en una sola lectura se registran como dos; el 2D de Estafeta se convierte en su guía', async () => {
+  const { ESTAFETA_2D, GUIAS } = require('./hoja-simulada');
+  const p = await abrirPda();
+  await p.click('#mbox >> text=Operador Uno');
+  await p.click('#paqs button:text-is("DHL")');
+  await p.waitForFunction(() => S.paso === 'escaneo');
+  const otra = 'JJD014600099900000002';
+  await p.evaluate(([a, b, c]) => { escaneoNativo(a + b); escaneoNativo(c); escaneoNativo(c.split('|')[0]); }, [GUIAS.dhl, otra, ESTAFETA_2D]);
+  const guias = await p.evaluate(() => S.lote.lecturas.map(l => guiaLocal(l.raw)));
+  assert.deepEqual(guias, [GUIAS.dhl, otra, GUIAS.estafeta], 'la tercera lectura (mismo Estafeta con el código de barras) es duplicado');
+  await p.context().close();
+});

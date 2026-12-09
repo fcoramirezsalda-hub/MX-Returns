@@ -303,6 +303,13 @@ function appSubirEntrega(p){
    h.getRange(f0,COL.rack,n,COL.lectura-COL.rack+1).setValues(tramo(COL.rack,COL.lectura));
    h.getRange(f0,COL.confianza,n,COL.llego-COL.confianza+1).setValues(tramo(COL.confianza,COL.llego));
    props.setProperty('ULTIMO_ID',String(max));
+   // El 09/12/2026 tres entregas quedaron sin fecha en A (y sin mes en D) sin causa clara: se revisa y, si falta, se reescribe.
+   SpreadsheetApp.flush();
+   const sinFecha=h.getRange(f0,COL.fecha,n,1).getValues().filter(r=>!(r[0] instanceof Date)).length;
+   if(sinFecha){
+    h.getRange(f0,COL.fecha,n,1).setValues(nuevas.map(f=>[f[COL.fecha-1] instanceof Date?f[COL.fecha-1]:new Date()]));
+    registrarBitacora(libro,id,'','Fecha','','Reescrita',operador,sinFecha+' filas quedaron sin fecha al subir; se volvió a escribir la hora de escaneo');
+   }
   }
   const conteo=contarEntrega(filas.concat(nuevas),id);
   Object.assign(e,{estado:'Cerrada',cierre:new Date().toISOString(),cerro:operador});

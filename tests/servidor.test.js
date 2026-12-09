@@ -2,7 +2,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { FEDEX_2D, crearEntorno, GUIAS } = require('./hoja-simulada');
+const { FEDEX_2D, ESTAFETA_2D, crearEntorno, GUIAS } = require('./hoja-simulada');
 
 const BOLSA = { operador: 'Operador Uno', destinatario: 'BringGo', tipo: 'Bolsa' };
 const rack = r => ({ operador: 'Operador Uno', destinatario: 'BringGo', tipo: 'Rack', rack: r });
@@ -656,4 +656,27 @@ test('código 2D de la etiqueta FedEx: se guarda la guía de 34 cifras y se iden
   assert.equal(filas[0][17], 'Confirmado');
   assert.equal(e.ctx.guiaDe2D('[)>' + '\x1e' + '01' + '\x1d' + 'X' + '\x1d' + 'Y' + '\x1d' + '1Z999AA10123456784' + '\x1d'), '1Z999AA10123456784');
   assert.equal(e.ctx.guiaDe2D(GUIAS.dhl), GUIAS.dhl);
+});
+
+test('código 2D de la etiqueta Estafeta (campos con "|"): se guarda la guía de 22 caracteres', () => {
+  const e = crearEntorno();
+  const r = plano(e.ctx.appSubirEntrega(lote({ paqueteria: 'Estafeta', lecturas: [
+    { rid: 'lec-es01-aaaa', raw: ESTAFETA_2D, destinatario: 'BringGo' },
+    { rid: 'lec-es02-aaaa', raw: GUIAS.estafeta, destinatario: 'BringGo' }, // la misma guía con el código de barras: duplicado
+  ] })));
+  assert.equal(r.ok, true, r.error);
+  const filas = e.filas('Registro').slice(1).filter(f => f[1]);
+  assert.equal(filas.length, 1);
+  assert.equal(filas[0][1], GUIAS.estafeta);
+  assert.equal(filas[0][2], 'Estafeta');
+  assert.equal(filas[0][14], ESTAFETA_2D, 'la lectura completa queda en la columna O');
+  assert.equal(e.ctx.guiaDe2D('ABC|DEF'), 'ABC|DEF', 'un primer campo que no es guía de Estafeta se deja igual');
+});
+
+test('subir entrega: cada fila queda con fecha y, si todo sale bien, no se anota reescritura de fecha', () => {
+  const e = crearEntorno();
+  plano(e.ctx.appSubirEntrega(lote()));
+  const filas = e.filas('Registro').slice(1).filter(f => f[1]);
+  assert.ok(filas.every(f => f[0] instanceof Date || !isNaN(new Date(f[0]))));
+  assert.ok(!bitacora(e, 'E-000001').some(x => x[3] === 'Fecha'));
 });

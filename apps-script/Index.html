@@ -390,6 +390,9 @@ const ETIQUETA_SF=/^SF\d{7}$/;
 function encolar(raw){
  if(!S.operador){elegirOperador();toast('Elige operador antes de escanear','warn');return;}
  if(S.paso!=='escaneo'||!S.lote){toast('Primero elige la paquetería que llegó','warn');return;}
+ // Dos etiquetas DHL leídas tan seguidas que llegan pegadas (JJD…JJD…): se registran como dos lecturas.
+ const limpio=String(raw).replace(/[\s\x00-\x1f\x7f]/g,'').toUpperCase();
+ if(/^(?:JJD\d{18}){2,}$/.test(limpio)){const unicas=[...new Set(limpio.match(/JJD\d{18}/g))];if(unicas.length>1){unicas.forEach(encolar);return;}}
  const guia=guiaLocal(raw),clave=claveLocal(raw);if(!clave)return;
  // Etiqueta SF (Shipping Lot): no es guía. Cambia el destinatario de los paquetes siguientes, nunca el anterior.
  if(ETIQUETA_SF.test(guia)){setDest('Shipping Lot');toast('Etiqueta '+guia+': los siguientes paquetes van a Shipping Lot','warn');return;}
@@ -410,7 +413,10 @@ function nuevoRid(){try{if(crypto.randomUUID)return crypto.randomUUID();}catch(e
 // Igual que normalizar + unaSolaGuia del servidor.
 // Igual que guiaDe2D del servidor: del código 2D de la etiqueta ("[)>…") se saca la guía.
 function guiaDe2D(v){
- const s=String(v||'');if(!/^\s*\[\)>/.test(s))return s;
+ const s=String(v||'');
+ // Estafeta: campos separados por "|"; el primero es la guía de 22 caracteres (lo demás es dirección, peso, etc.).
+ if(s.includes('|')){const g=s.split('|')[0].replace(/[\s\x00-\x1f\x7f]/g,'');if(/^[0-9A-Z]{22}$/i.test(g))return g;}
+ if(!/^\s*\[\)>/.test(s))return s;
  const fdx=s.match(/31Z(\d{34})/);if(fdx)return fdx[1];
  const ups=s.match(/1Z[0-9A-Z]{16}/);if(ups)return ups[0];
  const c=s.split(/[\x1d\x1e]/);
