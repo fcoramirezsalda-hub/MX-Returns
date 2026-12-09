@@ -158,6 +158,7 @@ Pedido de Francisco: para ahorrar tiempo, el PDA junta los escaneos y los sube a
 - [x] Si la subida falla, los paquetes siguen en el teléfono: Reintentar (mismo `rid`), tomar otra foto o seguir escaneando.
 - [x] Sin red al abrir: con la configuración guardada se puede escanear; la entrega se sube al terminar.
 - [x] Pruebas: 6 del servidor (subida, reintento, duplicados, SF y sin foto, rechazos, columnas de fórmulas) y las de pantalla reescritas para el flujo nuevo (19 + 7 de arranque).
+- [x] Primera prueba en un PDA con el APK (09/12/2026): entrega E-000003 de PaqueteExpress, 2 guías nuevas con la hora de cada escaneo, fórmulas D, G, I y P calculadas, cierre en Bitácora y foto en Drive.
 - [ ] Probar en un PDA: 30 guías seguidas, cerrar la app a la mitad, subir con Wi‑Fi débil.
 
 Cambio de reglas (Francisco, 09/12/2026): durante el escaneo la pantalla cuenta en el teléfono; el total oficial es el del servidor al subir. Ver `CLAUDE.md`.
@@ -177,5 +178,6 @@ Pedido de Francisco: probar con un APK llamado RetornosMX, con el logo de Bringg
 - [x] Corregido de paso: sin configuración, el aviso "Sin conexión" tapaba el formulario de conexión; y el láser no podía escribir en ese formulario.
 - [x] Pruebas de pantalla: QR de configuración leído con el láser, QR con otra URL rechazado, lecturas por Broadcast (29 de pantalla en total: 19 + 10 de arranque).
 - [x] Workflow `.github/workflows/apk.yml`: compila el APK en GitHub Actions y lo deja para descargar.
-- [ ] Probar en un PDA: instalar, configurar con el QR, escanear en modo Broadcast y en modo teclado, foto, subir.
+- [x] Instalado en un PDA (descarga con QR desde GitHub Pages, `descargas/RetornosMX.apk`), configurado y con una entrega subida (E-000003).
+- [ ] Probar el lector en modo Broadcast.
 - [ ] Antes de usarlo en producción: firma fija del APK (llave guardada como secreto en GitHub). Hoy es un APK de prueba (firma de depuración): para actualizarlo con otra firma hay que desinstalarlo, y eso borra lo guardado en el teléfono, así que primero se sube la entrega pendiente.
