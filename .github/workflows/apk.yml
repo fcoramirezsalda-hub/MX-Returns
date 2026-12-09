@@ -1,0 +1,35 @@
+# Compila el APK RetornosMX (app de Android para las PDA) y lo deja para descargar en la pestaña Actions.
+# El APK no lleva la URL /exec ni el código de acceso: se configuran en la PDA con el QR de configuración.
+name: APK RetornosMX
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, app-recepcion]
+    paths:
+      - 'apps-script/Index.html'
+      - 'android-app/**'
+      - '.github/workflows/apk.yml'
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compilar
+        working-directory: android-app
+        run: |
+          npm ci
+          npm run apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk RetornosMX.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RetornosMX-apk
+          path: android-app/RetornosMX.apk

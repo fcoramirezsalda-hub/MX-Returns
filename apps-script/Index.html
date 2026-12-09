@@ -166,20 +166,27 @@ const escJs=s=>esc(String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'"
 const EN_APPS_SCRIPT=typeof google!=='undefined'&&google.script&&google.script.run;
 const URL_VALIDA=/^https:\/\/script\.google\.com\/[^\s#?]+\/exec$/;
 const API={url:localGet('api')||'',k:localGet('k')||''};
-(function leerEnlace(){ // enlace de configuración: ...#api=<URL /exec>&k=<código>
- const h=new URLSearchParams(location.hash.slice(1));
+// Enlace de configuración: ...#api=<URL /exec>&k=<código>. Llega en la dirección de la página o, en la app de Android,
+// leído con el láser desde el QR de configuración. Devuelve true si traía datos válidos.
+function leerConfig(texto){
+ const i=String(texto||'').indexOf('#');if(i<0)return false;
+ const h=new URLSearchParams(String(texto).slice(i+1));
  // Solo se acepta una URL /exec de script.google.com (evita que un enlace falso mande los datos a otro servidor).
- const api=(h.get('api')||'').replace(/\/macros\/u\/\d+\//,'/macros/');
- if(api&&URL_VALIDA.test(api)){API.url=api;localSet('api',API.url);}
- if(h.get('k')){API.k=h.get('k').toUpperCase();localSet('k',API.k);}
- if(h.get('api')||h.get('k'))history.replaceState(null,'',location.pathname+location.search);
+ const api=(h.get('api')||'').trim().replace(/\/macros\/u\/\d+\//,'/macros/');
+ let ok=false;
+ if(api&&URL_VALIDA.test(api)){API.url=api;localSet('api',API.url);ok=true;}
+ if(h.get('k')){API.k=h.get('k').trim().toUpperCase();localSet('k',API.k);ok=true;}
+ return ok;
+}
+(function leerEnlace(){
+ if(leerConfig(location.hash))history.replaceState(null,'',location.pathname+location.search);
 })();
 // Límite de espera por llamada: sin él, una red mala deja la pantalla en "Conectando…" para siempre.
 // Un reintento de escaneo o de foto lleva el mismo rid, así que cortar la espera no duplica nada.
 const ESPERA_MS={appInicio:20000,appFotoEntrega:120000,appSubirEntrega:180000},ESPERA_DEF=45000;
 function run(fn,...args){
  if(EN_APPS_SCRIPT)return new Promise((ok,ko)=>google.script.run.withSuccessHandler(ok).withFailureHandler(ko)[fn](...args));
- if(!API.url||!API.k){configurar();return Promise.reject(new Error('Falta configurar la conexión'));}
+ if(!API.url||!API.k){configurar();const e=new Error('Falta configurar la conexión');e.sinConfig=true;return Promise.reject(e);}
  const ctl=typeof AbortController==='function'?new AbortController():null,ms=ESPERA_MS[fn]||ESPERA_DEF;
  const reloj=ctl?setTimeout(()=>ctl.abort(),ms):null;
  return fetch(API.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:API.k,fn,args}),signal:ctl?ctl.signal:undefined})
@@ -190,11 +197,27 @@ function run(fn,...args){
 }
 function configurar(aviso){
  modal(`<h3>Conectar con la hoja</h3>${aviso?`<p style="color:var(--err)">${esc(aviso)}</p>`:''}
-  <p class="meta">Pide al responsable el enlace de configuración, o escribe los datos:</p>
+  <p class="meta">Lee con el láser el QR de configuración, abre su enlace, o escribe los datos:</p>
   <p class="lbl">URL de la app (termina en /exec)</p><input id="cfgUrl" style="width:100%;font-size:15px;padding:10px;border:2px solid var(--line);border-radius:8px" value="${esc(API.url)}">
   <p class="lbl" style="margin-top:10px">Código de acceso</p><input id="cfgK" style="width:100%;font-size:18px;padding:10px;border:2px solid var(--line);border-radius:8px;text-transform:uppercase" value="${esc(API.k)}">
   <div class="opts"><button onclick="guardarConfig()">Guardar y conectar</button></div>`,true);
+ // El láser escribe el enlace del QR en el campo enfocado: si trae #api=…&k=…, se llenan los dos campos.
+ ['cfgUrl','cfgK'].forEach(id=>$(id).addEventListener('input',()=>{const v=$(id).value;if(v.includes('#')&&v.includes('api=')){clearTimeout(configurar.t);configurar.t=setTimeout(()=>configDesdeEnlace(v),150);}}));
+ setTimeout(()=>{const c=$('cfgUrl');if(c&&!c.value)c.focus();},50);
 }
+function configDesdeEnlace(texto){
+ if(!leerConfig(texto)){toast('El QR no trae una URL /exec válida','err');return false;}
+ if(!$('cfgUrl'))return true;
+ $('cfgUrl').value=API.url;$('cfgK').value=API.k;
+ if(API.url&&API.k){toast('Conexión configurada','ok');guardarConfig();}
+ return true;
+}
+// App de Android (RetornosMX): con el lector en modo Broadcast, cada lectura llega aquí sin pasar por el teclado.
+window.escaneoNativo=function(codigo){
+ codigo=String(codigo||'').replace(/[\r\n\t]+$/,'');if(!codigo.trim())return;
+ if($('cfgUrl')&&codigo.includes('api=')){configDesdeEnlace(codigo);return;}
+ encolar(codigo);
+};
 function guardarConfig(){
  // Quita el número de cuenta (/u/1/) que Google agrega cuando hay varias cuentas abiertas.
  API.url=$('cfgUrl').value.trim().replace(/\/macros\/u\/\d+\//,'/macros/');API.k=$('cfgK').value.trim().toUpperCase();
@@ -235,7 +258,7 @@ function iniciar(){
   else if(S.paso==='entrega')pintarEntrega();
   S.retomarPendiente=false;})
  .catch(e=>{cargando=false;$('estadoCola').textContent='Sin conexión: '+e.message;
-  if(e&&e.acceso===false)return; // run() ya abrió "Conectar con la hoja"
+  if(e&&(e.acceso===false||e.sinConfig))return; // run() ya abrió "Conectar con la hoja"
   if(!EN_APPS_SCRIPT&&/40[45]/.test(e.message)){configurar(mensajeConexion(e));return;}
   // Con la configuración guardada se puede seguir escaneando sin red: solo se avisa.
   if(S.cfg){toast('Sin conexión: se puede escanear; la entrega se sube al terminar.','warn');return;}
@@ -726,7 +749,8 @@ function foco(){if(S.paso==='escaneo'&&!camAbierta&&!modalAbierto&&document.acti
 // para que la lectura no se pierda ni se escriba dentro del menú o de la nota.
 let lb={txt:'',ultimo:0,rapidas:0,el:null,valorInicial:null};
 document.addEventListener('keydown',ev=>{
- if(ev.target===$('scan'))return;
+ // En el formulario de conexión el láser sí escribe en el campo: ahí se lee el QR de configuración.
+ if(ev.target===$('scan')||ev.target.id==='cfgUrl'||ev.target.id==='cfgK')return;
  const ahora=Date.now(),t=ev.target,editable=t&&(t.tagName==='TEXTAREA'||t.tagName==='INPUT');
  if(ev.key.length===1&&!ev.ctrlKey&&!ev.altKey&&!ev.metaKey){
   // Una pausa mayor a LECTOR_MS entre teclas es escritura humana: empieza un búfer nuevo.

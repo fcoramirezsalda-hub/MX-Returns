@@ -1,0 +1,17 @@
+{
+  "name": "retornosmx-android",
+  "private": true,
+  "description": "App de Android RetornosMX: la misma pantalla de apps-script/Index.html dentro de Capacitor, con el lector de la PDA por Broadcast.",
+  "license": "MIT",
+  "scripts": {
+    "preparar": "node preparar.js && cap sync android",
+    "apk": "npm run preparar && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.3.8",
+    "@capacitor/core": "8.3.8"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.3.8"
+  }
+}

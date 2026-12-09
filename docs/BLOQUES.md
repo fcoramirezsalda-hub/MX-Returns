@@ -162,3 +162,20 @@ Pedido de Francisco: para ahorrar tiempo, el PDA junta los escaneos y los sube a
 
 Cambio de reglas (Francisco, 09/12/2026): durante el escaneo la pantalla cuenta en el teléfono; el total oficial es el del servidor al subir. Ver `CLAUDE.md`.
 
+
+## Bloque 9. App de Android para las PDA (RetornosMX)
+
+**Estado:** Hecho en el repositorio (09/12/2026). APK de prueba compilado; falta instalarlo y probarlo en un PDA.
+
+Pedido de Francisco: probar con un APK llamado RetornosMX, con el logo de Bringgo ship MTY como ícono, usando proyectos de GitHub útiles.
+
+- [x] `android-app/`: [Capacitor](https://github.com/ionic-team/capacitor) (código abierto) mete la misma pantalla (`apps-script/Index.html`) en el APK. Abre sin internet; la hoja se usa igual que desde GitHub Pages (URL `/exec` + código).
+- [x] El APK no lleva la URL `/exec` ni el código: en el primer arranque sale "Conectar con la hoja" y se lee con el láser el QR de configuración (o se escriben los datos).
+- [x] Lector por Broadcast (`scan.rcv.message` y las acciones de otras marcas): cada lectura llega a la pantalla con `escaneoNativo()`, sin depender del foco ni del Enter. El modo teclado (Inputbox Mode) también sigue funcionando.
+- [x] Cámara para la foto de la entrega (permiso `CAMERA`).
+- [x] Ícono y pantalla de arranque generados desde `android-app/icono/logo.png` (`python3 icono/generar.py`).
+- [x] Corregido de paso: sin configuración, el aviso "Sin conexión" tapaba el formulario de conexión; y el láser no podía escribir en ese formulario.
+- [x] Pruebas de pantalla: QR de configuración leído con el láser, QR con otra URL rechazado, lecturas por Broadcast (29 de pantalla en total: 19 + 10 de arranque).
+- [x] Workflow `.github/workflows/apk.yml`: compila el APK en GitHub Actions y lo deja para descargar.
+- [ ] Probar en un PDA: instalar, configurar con el QR, escanear en modo Broadcast y en modo teclado, foto, subir.
+- [ ] Antes de usarlo en producción: firma fija del APK (llave guardada como secreto en GitHub). Hoy es un APK de prueba (firma de depuración): para actualizarlo con otra firma hay que desinstalarlo, y eso borra lo guardado en el teléfono, así que primero se sube la entrega pendiente.

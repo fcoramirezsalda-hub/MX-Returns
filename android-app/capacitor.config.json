@@ -1,0 +1,10 @@
+{
+  "appId": "mx.retornos.app",
+  "appName": "RetornosMX",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

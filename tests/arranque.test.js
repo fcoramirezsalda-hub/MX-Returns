@@ -118,3 +118,38 @@ test('un código equivocado sí pide revisar la configuración', async () => {
   assert.match(await p.textContent('#mbox'), /código de acceso no es correcto/);
   await p.context().close();
 });
+
+test('app de Android: el QR de configuración leído con el láser en el formulario conecta solo', async () => {
+  const p = await abrirPda(base); // sin enlace: pide configurar
+  await p.waitForSelector('#cfgUrl');
+  // El láser en modo teclado escribe el enlace completo del QR de golpe, sin Enter.
+  // Se prueba tecla por tecla, muy rápido, como el láser en modo teclado (Terminator: None).
+  await p.locator('#cfgUrl').pressSequentially('https://x.github.io/MX-Returns/#api=' + encodeURIComponent(EXEC) + '&k=codigo-prueba', { delay: 5 });
+  await p.waitForSelector('#mbox >> text=Operador Uno');
+  assert.deepEqual(await p.evaluate(() => [API.url, API.k]), [EXEC, 'CODIGO-PRUEBA']);
+  assert.deepEqual(llamadas, ['appInicio']);
+  await p.context().close();
+});
+
+test('app de Android: un QR con otra URL no se acepta', async () => {
+  const p = await abrirPda(base);
+  await p.waitForSelector('#cfgUrl');
+  await p.evaluate(() => escaneoNativo('https://x.example/#api=https%3A%2F%2Fotro.example%2Fexec'));
+  await p.waitForFunction(() => /no trae una URL \/exec válida/.test(document.getElementById('estadoCola').textContent));
+  assert.equal(await p.evaluate(() => API.url), '');
+  assert.deepEqual(llamadas, []);
+  await p.context().close();
+});
+
+test('app de Android: las lecturas por Broadcast (escaneoNativo) entran al lote aunque el campo no tenga el foco', async () => {
+  const p = await abrirPda();
+  await p.click('#mbox >> text=Operador Uno');
+  await p.click('#paqs button:text-is("DHL")');
+  await p.waitForFunction(() => S.paso === 'escaneo');
+  await p.evaluate(() => document.activeElement.blur());
+  await p.evaluate(() => { escaneoNativo('ABCD12345678\n'); escaneoNativo('ABCD87654321'); escaneoNativo('ABCD12345678'); });
+  const lote = await p.evaluate(() => S.lote.lecturas.map(l => l.raw));
+  assert.deepEqual(lote, ['ABCD12345678', 'ABCD87654321'], 'el terminador se quita y el duplicado no entra');
+  assert.match(await p.textContent('#conteo'), /Por subir: 2/);
+  await p.context().close();
+});

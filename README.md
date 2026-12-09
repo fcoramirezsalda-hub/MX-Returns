@@ -39,3 +39,13 @@ Solo cuando Francisco lo pida. **Siempre va primero el servidor**: el servidor n
 También sirve un enlace de configuración, que se manda solo por mensaje privado:
 `https://fcoramirezsalda-hub.github.io/MX-Returns/#api=<URL /exec>&k=<código>`.
 La URL y el código no se guardan en este repositorio.
+
+## App de Android (RetornosMX)
+
+La carpeta `android-app/` hace el APK con Capacitor: lleva la misma pantalla y recibe el láser de la PDA por Broadcast.
+
+- Compilar: GitHub → **Actions → APK RetornosMX → Run workflow**; el APK queda en *Artifacts*. En una computadora con el Android SDK: `cd android-app && npm install && npm run apk` (sale en `android/app/build/outputs/apk/debug/`).
+- Instalar en la PDA: copiar el APK, abrirlo y permitir "instalar apps de origen desconocido".
+- Configurar: al abrir sale "Conectar con la hoja"; leer con el láser el QR de configuración.
+- Lector: en Scan Tools se puede dejar **Inputbox Mode** o usar **Broadcast** con la acción `scan.rcv.message` (la app la escucha mientras está abierta).
+- Al cambiar `apps-script/Index.html` hay que volver a compilar el APK.
