@@ -168,12 +168,19 @@ const API={url:localGet('api')||'',k:localGet('k')||''};
  if(h.get('k')){API.k=h.get('k').toUpperCase();localSet('k',API.k);}
  if(h.get('api')||h.get('k'))history.replaceState(null,'',location.pathname+location.search);
 })();
+// Límite de espera por llamada: sin él, una red mala deja la pantalla en "Conectando…" para siempre.
+// Un reintento de escaneo o de foto lleva el mismo rid, así que cortar la espera no duplica nada.
+const ESPERA_MS={appInicio:20000,appFotoEntrega:120000},ESPERA_DEF=45000;
 function run(fn,...args){
  if(EN_APPS_SCRIPT)return new Promise((ok,ko)=>google.script.run.withSuccessHandler(ok).withFailureHandler(ko)[fn](...args));
  if(!API.url||!API.k){configurar();return Promise.reject(new Error('Falta configurar la conexión'));}
- return fetch(API.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:API.k,fn,args})})
+ const ctl=typeof AbortController==='function'?new AbortController():null,ms=ESPERA_MS[fn]||ESPERA_DEF;
+ const reloj=ctl?setTimeout(()=>ctl.abort(),ms):null;
+ return fetch(API.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:API.k,fn,args}),signal:ctl?ctl.signal:undefined})
   .then(r=>{if(!r.ok)throw new Error('El servidor respondió '+r.status);return r.json();})
-  .then(j=>{if(!j.ok){if(j.acceso===false)configurar('El código de acceso no es correcto.');throw new Error(j.error||'Error del servidor');}return j.r;});
+  .then(j=>{if(!j.ok){if(j.acceso===false){const e=new Error('El código de acceso no es correcto.');e.acceso=false;configurar(e.message);throw e;}throw new Error(j.error||'Error del servidor');}return j.r;})
+  .catch(e=>{if(e&&e.name==='AbortError')throw new Error('El servidor tardó más de '+Math.round(ms/1000)+' s en responder');throw e;})
+  .finally(()=>clearTimeout(reloj));
 }
 function configurar(aviso){
  modal(`<h3>Conectar con la hoja</h3>${aviso?`<p style="color:var(--err)">${esc(aviso)}</p>`:''}
@@ -199,22 +206,38 @@ function aviso(tipo){if(tipo==='ok')tono(1200,90);else if(tipo==='warn')tono(800
  if(navigator.vibrate)navigator.vibrate(tipo==='ok'?60:tipo==='warn'?[80,60,80]:[350,100,350]);}
 
 // ---- Inicio ----
-function iniciar(){$('estadoCola').textContent='Conectando…';
- run('appInicio').then(cfg=>{S.cfg=cfg;$('estadoCola').textContent='Listo';$('op').textContent=S.operador||'Elegir operador';
-  if(!S.operador)elegirOperador();else retomar();})
- .catch(e=>{$('estadoCola').textContent='Sin conexión: '+e.message;
-  // En la página propia, un error de conexión casi siempre es la URL o el código: se muestran para corregirlos.
-  if(!EN_APPS_SCRIPT&&!modalAbierto)configurar(mensajeConexion(e));});}
+// Al abrir: la lista de operadores guardada en el teléfono se muestra al instante y se actualiza con
+// una sola llamada (appInicio), que además trae la entrega guardada y las entregas abiertas.
+let cargando=false,modalOperador=false;
+function cfgGuardada(){try{const c=JSON.parse(localGet('cfg')||'null');return c&&Array.isArray(c.operadores)&&Array.isArray(c.paqueterias)&&Array.isArray(c.destinatarios)?c:null;}catch(e){return null;}}
+function iniciar(){
+ if(!S.cfg){const c=cfgGuardada();if(c){S.cfg=c;if(!S.operador)elegirOperador();}}
+ cargando=true;$('estadoCola').textContent='Conectando…';
+ run('appInicio',localGet('entrega')||'',localGet('fotoPendiente')||'').then(r=>{cargando=false;
+  S.cfg={operadores:r.operadores||[],destinatarios:r.destinatarios||[],paqueterias:r.paqueterias||[]};localSet('cfg',JSON.stringify(S.cfg));
+  S.inicio=r;$('estadoCola').textContent='Listo';$('op').textContent=S.operador||'Elegir operador';
+  if(!S.operador){if(!modalAbierto||modalOperador)elegirOperador();}
+  else if(!S.paso||S.retomarPendiente)retomar();
+  S.retomarPendiente=false;})
+ .catch(e=>{cargando=false;S.retomarPendiente=false;$('estadoCola').textContent='Sin conexión: '+e.message;
+  if(e&&e.acceso===false)return; // run() ya abrió "Conectar con la hoja"
+  if(!EN_APPS_SCRIPT&&/40[45]/.test(e.message)){configurar(mensajeConexion(e));return;}
+  modal(`<h3>Sin conexión</h3><p class="meta">${esc(mensajeConexion(e))}</p>
+   <div class="opts"><button onclick="cerrarModal();iniciar()">Reintentar</button>${EN_APPS_SCRIPT?'':'<button onclick="configurar()">Revisar la configuración</button>'}</div>`,true);});}
 function mensajeConexion(e){const m=String(e&&e.message||e);
  if(/40[45]/.test(m))return 'No se pudo conectar ('+m+'). Revisa que la URL sea la de la aplicación web del proyecto "Escaneo Retornos — Eyoyo" (Implementar → Administrar implementaciones) y que termine en /exec.';
- if(/Failed to fetch|NetworkError|Load failed/i.test(m))return 'No se pudo conectar. Revisa la URL, que la app esté publicada con acceso "Cualquier persona" y que el teléfono tenga internet.';
+ if(/Failed to fetch|NetworkError|Load failed/i.test(m))return 'No se pudo conectar. Revisa que el teléfono tenga internet y toca Reintentar.';
+ if(/tardó/.test(m))return m+'. Puede ser la red del teléfono o que Google esté lento. Toca Reintentar.';
  return 'No se pudo conectar: '+m;}
 // "Cliente / RMA" se guarda así (lo usan reglas y pestañas); en pantalla se lee "Cliente".
 const nombrePaq=p=>p==='Cliente / RMA'?'Cliente':p;
 
 // ---- Paso 1: operador ----
 function elegirOperador(){
- if(!S.cfg){if(!EN_APPS_SCRIPT)configurar('Primero conecta el teléfono con la hoja.');else toast('Sin conexión con la hoja','err');return;}
+ if(!S.cfg){if(cargando){toast('Conectando con la hoja… espera unos segundos','warn');return;}
+  if(!API.url||!API.k){if(!EN_APPS_SCRIPT)configurar('Primero conecta el teléfono con la hoja.');return;}
+  iniciar();return;}
+ modalOperador=true;
  const ops=S.cfg.operadores||[];
  modal(`<h3>¿Quién escanea?</h3><div class="opts">${ops.map(o=>`<button onclick="setOp('${escJs(o)}')">${esc(o)}</button>`).join('')}</div>
   <p class="meta">Para agregar operadores, edita la columna Operador en la pestaña Catálogos.</p>`);
@@ -226,20 +249,28 @@ function setOp(o){const antes=S.operador;S.operador=o;localSet('op',o);cerrarMod
 function irA(p){S.paso=p;['entrega','escaneo','fin'].forEach(x=>$('paso_'+x).classList.toggle('hide',x!==p));
  if(p==='entrega')pintarEntrega();if(p==='escaneo')pintarEscaneo();if(p==='fin')pintarFin();pintarConteo();foco();}
 // Al abrir la página se retoma la entrega abierta de este teléfono, si sigue abierta.
+// Usa lo que ya trajo appInicio (S.inicio); solo vuelve a preguntar al servidor si no lo trae.
 function retomar(){
+ if(cargando){S.retomarPendiente=true;$('estadoCola').textContent='Conectando…';return;}
+ const ini=S.inicio||{};
  // Una entrega de paquetería cerrada sin foto: al recargar se vuelve al paso 5 para tomarla.
  const fp=localGet('fotoPendiente');
- if(fp){run('appEntrega',fp).then(e=>{if(e.ok&&e.estado==='Cerrada'&&!e.fotos&&!e.sinFoto){S.entrega=e;S.conteo=e.conteo;S.cierre={conteo:e.conteo};S.foto={estado:'pendiente'};irA('fin');}
-   else{localSet('fotoPendiente','');retomar();}}).catch(()=>irA('entrega'));return;}
+ if(fp){const usar=e=>{if(e.ok&&e.estado==='Cerrada'&&!e.fotos&&!e.sinFoto){S.entrega=e;S.conteo=e.conteo;S.cierre={conteo:e.conteo};S.foto={estado:'pendiente'};irA('fin');}
+   else{localSet('fotoPendiente','');retomar();}};
+  if(ini.fotoId===fp&&ini.foto){const e=ini.foto;delete ini.foto;usar(e);return;}
+  run('appEntrega',fp).then(usar).catch(()=>irA('entrega'));return;}
  const id=localGet('entrega');if(!id){irA('entrega');return;}
- run('appEntrega',id).then(e=>{if(e.ok&&e.estado==='Abierta')ponerEntrega(e);else{localSet('entrega','');irA('entrega');}})
-  .catch(()=>irA('entrega'));}
+ const usar=e=>{if(e.ok&&e.estado==='Abierta')ponerEntrega(e);else{localSet('entrega','');irA('entrega');}};
+ if(ini.entregaId===id&&ini.entrega){const e=ini.entrega;delete ini.entrega;usar(e);return;}
+ run('appEntrega',id).then(usar).catch(()=>irA('entrega'));}
 
 // ---- Paso 2: paquetería o cliente ----
 function pintarEntrega(){
  $('paqs').innerHTML=S.cfg.paqueterias.map(p=>`<button onclick="elegirPaq('${escJs(p)}')">${esc(nombrePaq(p))}</button>`).join('');
  $('clienteBox').classList.add('hide');$('entrego').value='';$('abiertas').innerHTML='';
- run('appEntregasAbiertas').then(l=>{const m=l.filter(x=>x.operador===S.operador);if(S.paso!=='entrega')return;
+ // La primera vez se usan las que trajo appInicio; después se vuelven a pedir.
+ const ini=S.inicio||{},ya=ini.abiertas;delete ini.abiertas;
+ (ya?Promise.resolve(ya):run('appEntregasAbiertas')).then(l=>{const m=l.filter(x=>x.operador===S.operador);if(S.paso!=='entrega')return;
   $('abiertas').innerHTML=m.length?`<div class="card"><p class="lbl">Tus entregas abiertas</p>`+m.map(x=>`<button class="btn gray ancho" style="margin-bottom:6px" onclick="retomarEntrega('${escJs(x.id)}')">Retomar ${esc(x.id)} · ${esc(nombrePaq(x.paqueteria))}${x.entrego?' · '+esc(x.entrego):''}</button>`).join('')+'</div>':'';
  }).catch(()=>{});
 }
@@ -665,8 +696,8 @@ function pintarCamUltimos(){
 // ---- Utilidades de pantalla ----
 let kb=false;function toggleKb(){kb=!kb;$('scan').setAttribute('inputmode',kb?'text':'none');$('scan').blur();setTimeout(foco,50);}
 let modalAbierto=false;
-function modal(html,bloquea){$('mbox').innerHTML=html;$('modal').style.display='flex';modalAbierto=true;}
-function cerrarModal(){$('modal').style.display='none';modalAbierto=false;}
+function modal(html,bloquea){$('mbox').innerHTML=html;$('modal').style.display='flex';modalAbierto=true;modalOperador=false;}
+function cerrarModal(){$('modal').style.display='none';modalAbierto=false;modalOperador=false;}
 let toastTimer=null;
 function toast(m,t){$('estadoCola').textContent=m;if(camAbierta)$('camMsg').textContent=m;if(t!=='ok')aviso(t==='err'?'err':'warn');
  clearTimeout(toastTimer);toastTimer=setTimeout(()=>{if(!S.procesando)$('estadoCola').textContent='Listo';},4000);}

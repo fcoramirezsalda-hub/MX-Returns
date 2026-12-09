@@ -50,18 +50,18 @@ function numeroRack(rack){const m=/(\d+)/.exec(rack||'');return m?Number(m[1]):0
 // Solo se aceptan racks de la lista de Catálogos (columna C).
 function rackValido(libro,rack){return !rack||columnaCatalogo(libro,3).includes(rack);}
 
-// ---- Datos iniciales y resumen ----
-function appInicio(){
- const libro=libroRetornos();
- return {
-  operadores:columnaCatalogo(libro,9),
-  destinatarios:columnaCatalogo(libro,1),
-  racks:columnaCatalogo(libro,3),
-  paqueterias:OPCIONES.slice(0,-1),
-  capacidadBolsa:libro.getSheetByName('Catálogos').getRange('M2').getValue(),
-  mapa:mapaRacks(libro),
-  resumen:resumenRacks(libro)
- };
+// ---- Datos iniciales ----
+// Una sola llamada al abrir la app: lo que usa la pantalla y, si el teléfono tenía una entrega guardada
+// (entregaId) o una foto pendiente (fotoId), esa entrega. Así el inicio es una ida al servidor, no tres.
+// Catálogos se lee una sola vez (A = destinatarios, I = operadores). Racks y bolsas ya no se piden al iniciar.
+function appInicio(entregaId,fotoId){
+ const libro=libroRetornos(),c=libro.getSheetByName('Catálogos'),n=Math.max(1,c.getLastRow()-1);
+ const v=c.getRange(2,1,n,9).getDisplayValues(),col=i=>v.map(r=>r[i]).filter(String);
+ const out={operadores:col(8),destinatarios:col(0),paqueterias:OPCIONES.slice(0,-1),
+  abiertas:appEntregasAbiertas()};
+ if(fotoId){out.fotoId=String(fotoId);out.foto=appEntrega(fotoId);}
+ if(entregaId){out.entregaId=String(entregaId);out.entrega=appEntrega(entregaId);}
+ return out;
 }
 // ---- Racks por paquetería (Catálogos!O:P) ----
 // Cada rack lista sus paqueterías separadas por "/". "Otras" = paqueterías no listadas y guías por identificar.

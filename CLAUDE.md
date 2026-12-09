@@ -25,7 +25,7 @@ El detalle, el estado y los criterios de cada bloque están en `docs/BLOQUES.md`
 
 - `npm test`: pruebas del servidor. No requiere instalar nada (Node 20 o superior).
 - `npm run demo`: app completa en http://localhost:8123 con datos inventados; `/hoja` muestra lo guardado.
-- `npm run test:pantalla`: flujo en un teléfono simulado. Antes: `npm install` y `npx playwright install chromium`.
+- `npm run test:pantalla`: flujo en un teléfono simulado y arranque de la página publicada (`tests/arranque.test.js`). Antes: `npm install` y `npx playwright install chromium`.
 
 ## Reglas que no se deben romper
 

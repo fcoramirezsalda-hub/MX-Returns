@@ -480,3 +480,20 @@ test('las funciones de la foto están permitidas en doPost', () => {
   assert.equal(e.api('appFotoEntrega', r.id, FOTO, 'image/jpeg', 'foto-0003-abcd', 'Operador Uno').r.ok, true);
   assert.equal(e.api('appSinFotoEntrega', r.id, 'Operador Uno', '').r.ok, true);
 });
+
+// ---- Arranque rápido: una sola llamada al abrir ----
+test('appInicio: solo lo que usa la pantalla, con la entrega guardada y las abiertas en la misma llamada', () => {
+  const e = crearEntorno();
+  const { id } = abrir(e, 'DHL');
+  const r = plano(e.ctx.appInicio(id, ''));
+  assert.ok(r.operadores.length > 0);
+  assert.deepEqual(r.destinatarios, ['BringGo', 'Shipping Factory', 'Shipping Lot']);
+  assert.ok(r.paqueterias.includes('Cliente / RMA'));
+  assert.equal(r.entregaId, id);
+  assert.equal(r.entrega.estado, 'Abierta');
+  assert.ok(r.abiertas.some(x => x.id === id));
+  assert.equal(r.mapa, undefined, 'racks y bolsas ya no se leen al iniciar');
+  assert.equal(r.resumen, undefined);
+  // Sin argumentos (pantalla anterior) sigue funcionando.
+  assert.ok(plano(e.ctx.appInicio()).operadores.length > 0);
+});

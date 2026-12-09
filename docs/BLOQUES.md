@@ -105,11 +105,12 @@ Decisión de Francisco (08/12/2026): **por ahora no hay organización por rack n
 
 ## Bloque 5. Fluidez (ver `docs/adr/ADR-002-fluidez.md`)
 
-**Estado:** Pendiente. Propuesto el 08/12/2026; empieza cuando Francisco acepte el ADR y termine el Bloque 4.
+**Estado:** En curso. El 09/12/2026 un PDA tardó más de un minuto en iniciar sesión y no entró; Francisco pidió arreglar el arranque primero.
 
 - [ ] Fase 0: medir la ida y vuelta real de cada llamada (servidor contra red/Apps Script).
-- [ ] Fase 1 servidor: `appInicio` sin racks ni bolsas; `appEscanear` con menos escrituras y lecturas; el modelo ML solo se reconstruye en segundo plano; pruebas que cuentan llamadas a la hoja.
-- [ ] Fase 1 pantalla: abrir al instante con la configuración guardada; llamadas de inicio en paralelo; el paso 3 se muestra sin esperar el ID de la entrega.
+- [ ] Fase 1 servidor: `appEscanear` con menos escrituras y lecturas; el modelo ML solo se reconstruye en segundo plano; pruebas que cuentan llamadas a la hoja.
+- [x] Arranque (09/12/2026): `appInicio` hace una sola lectura de Catálogos, ya no lee racks ni bolsas, y trae en la misma llamada la entrega guardada y las abiertas (antes eran 3 llamadas seguidas). La pantalla guarda la lista de operadores y la muestra al instante. Cada llamada tiene límite de espera (20 s al iniciar): si se vence, sale "Sin conexión" con Reintentar en lugar de quedarse en "Conectando…". Tocar el operador mientras conecta ya no abre "Conectar con la hoja". Pruebas: `tests/arranque.test.js` (página publicada, como en el PDA).
+- [ ] Fase 1 pantalla: el paso 3 se muestra sin esperar el ID de la entrega.
 - [ ] Fase 2 (si la medición lo pide): varias lecturas en una petición; revisar fórmulas de las pestañas por paquetería.
 
 ## Bloque 6. Foto de los paquetes al cerrar una entrega de paquetería
