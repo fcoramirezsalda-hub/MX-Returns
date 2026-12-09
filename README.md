@@ -26,6 +26,7 @@ Solo cuando Francisco lo pida. **Siempre va primero el servidor**: el servidor n
    1. En Apps Script: **⚙️ Configuración del proyecto → Propiedades de la secuencia de comandos → Agregar propiedad**. Propiedad: `CARPETA_FOTOS`. Valor: el ID de la carpeta de Drive, que es la parte de su enlace después de `/folders/` y antes de `?`.
    2. En el editor, elegir la función **`configurarFotos`** y tocar **Ejecutar**. Google pide el permiso de Drive: aceptarlo. El registro de ejecución debe decir "Las fotos se guardan en la carpeta: …".
    Sin este paso la app avisa "Falta configurar la carpeta de fotos". El ID de la carpeta no se sube a este repositorio.
+   La carpeta va en una **unidad compartida** del Drive del trabajo, con la cuenta dueña del script como *Administrador de contenido*. Así las fotos cuentan en el espacio de la empresa y no en el Drive personal: en una carpeta normal, aunque sea de otra cuenta, cada foto ocupa espacio de la cuenta que ejecuta el script. Para cambiar de carpeta se edita el valor de `CARPETA_FOTOS` y se vuelve a ejecutar `configurarFotos`, sin crear una versión nueva.
 4. En Apps Script: **Implementar → Administrar implementaciones → ✏️ → Versión: Nueva versión → Implementar**. La URL `/exec` no cambia.
 5. **Pantalla.** `npm run pagina`, hacer commit y subir la rama `app-recepcion` (GitHub Pages publica desde esa rama: subirla publica la pantalla, por eso va después del servidor). Si cambió `apps-script/Index.html`, el workflow **APK RetornosMX** compila un APK nuevo.
 6. Recargar la página en los teléfonos.
