@@ -142,3 +142,23 @@ Pedido de Francisco: poder cambiar la paquetería antes de cerrar (por ejemplo, 
 - [x] `appCambiarPaqueteria` (dentro del bloqueo): solo con la entrega abierta. Cambia "Llegó con" (columna V) de los paquetes ya escaneados de esa entrega y los siguientes llegan con la nueva. La paquetería de cada guía (columna C) no cambia. Queda en Bitácora ("Paquetería de la entrega", antes y después).
 - [x] Una entrega cerrada no se cambia (primero se reabre). La foto toma el nombre de la paquetería vigente al cerrar.
 - [x] Pruebas: 2 del servidor y 1 de pantalla.
+
+## Bloque 8. Escaneo en el teléfono y subida al terminar, con la foto
+
+**Estado:** Hecho en el repositorio (09/12/2026). Falta publicarlo y probarlo en un PDA.
+
+Pedido de Francisco: para ahorrar tiempo, el PDA junta los escaneos y los sube a la hoja una sola vez, al cerrar la entrega con la foto. Orden: abrir la app → operador → paquetería (o Cliente con su nombre) → destino (BringGo, Shipping Lot o Shipping Factory) → escanear con el láser → foto → lista de paquetes recibidos con la foto → nuevo escaneo.
+
+- [x] Abrir una entrega y escanear no esperan al servidor: cada lectura se guarda en el teléfono (`localStorage`) al instante y sobrevive a cerrar la app o recargar.
+- [x] Duplicados al instante: dentro de la entrega y contra las guías ya registradas (appInicio manda sus claves). Eliminar o Reportar (el reporte se sube con la entrega y queda en Duplicados con su nota).
+- [x] Antes de subir: cambiar el destinatario de un paquete en su tarjeta, quitar un paquete, cambiar la paquetería de la entrega, o volver a escanear desde el paso de la foto.
+- [x] "Terminar" → foto (o "Continuar sin foto" con motivo; ahora también para Cliente) → se sube todo en **una sola llamada** (`appSubirEntrega`).
+- [x] `appSubirEntrega`: el `rid` del lote hace que un reintento devuelva lo mismo (sin otra entrega, filas ni foto). Identifica cada guía, revisa duplicados contra Registro, asigna IDs y escribe todas las filas en 5 escrituras (sin tocar D, G, I y P), guarda la foto en Drive fuera del bloqueo, cierra la entrega y anota en Bitácora (conteo, foto o sin foto) y en Duplicados (reportados y encontrados al subir).
+- [x] Pantalla final: resumen con el conteo del servidor, la foto, la lista de paquetes recibidos (las guías ambiguas se confirman ahí) y "Nuevo escaneo".
+- [x] Si la subida falla, los paquetes siguen en el teléfono: Reintentar (mismo `rid`), tomar otra foto o seguir escaneando.
+- [x] Sin red al abrir: con la configuración guardada se puede escanear; la entrega se sube al terminar.
+- [x] Pruebas: 6 del servidor (subida, reintento, duplicados, SF y sin foto, rechazos, columnas de fórmulas) y las de pantalla reescritas para el flujo nuevo (19 + 7 de arranque).
+- [ ] Probar en un PDA: 30 guías seguidas, cerrar la app a la mitad, subir con Wi‑Fi débil.
+
+Cambio de reglas (Francisco, 09/12/2026): durante el escaneo la pantalla cuenta en el teléfono; el total oficial es el del servidor al subir. Ver `CLAUDE.md`.
+

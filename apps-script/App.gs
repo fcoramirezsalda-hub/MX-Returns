@@ -29,7 +29,7 @@ function doGet(e){
 // Recibe {k, fn, args} como texto JSON y responde {ok, r} o {ok:false, error}.
 const API_PERMITIDAS=['appInicio','appResumen','appEscanear','appActualizar','appPendientes','appReportarDuplicado','appDescartarDuplicado','appCerrarBolsa','appSinRack',
  'appAbrirEntrega','appEntrega','appEntregasAbiertas','appCerrarEntrega','appReabrirEntrega',
- 'appFotoEntrega','appSinFotoEntrega','appCambiarPaqueteria'];
+ 'appFotoEntrega','appSinFotoEntrega','appCambiarPaqueteria','appSubirEntrega'];
 function doPost(e){
  const json=o=>ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
  let pedido;
@@ -51,14 +51,15 @@ function numeroRack(rack){const m=/(\d+)/.exec(rack||'');return m?Number(m[1]):0
 function rackValido(libro,rack){return !rack||columnaCatalogo(libro,3).includes(rack);}
 
 // ---- Datos iniciales ----
-// Una sola llamada al abrir la app: lo que usa la pantalla y, si el teléfono tenía una entrega guardada
-// (entregaId) o una foto pendiente (fotoId), esa entrega. Así el inicio es una ida al servidor, no tres.
+// Una sola llamada al abrir la app: lo que usa la pantalla, las claves de las guías ya registradas (para marcar
+// duplicados en el teléfono sin preguntar al servidor) y, si el teléfono tenía una entrega guardada (entregaId)
+// o una foto pendiente (fotoId) del flujo anterior, esa entrega.
 // Catálogos se lee una sola vez (A = destinatarios, I = operadores). Racks y bolsas ya no se piden al iniciar.
 function appInicio(entregaId,fotoId){
  const libro=libroRetornos(),c=libro.getSheetByName('Catálogos'),n=Math.max(1,c.getLastRow()-1);
  const v=c.getRange(2,1,n,9).getDisplayValues(),col=i=>v.map(r=>r[i]).filter(String);
  const out={operadores:col(8),destinatarios:col(0),paqueterias:OPCIONES.slice(0,-1),
-  abiertas:appEntregasAbiertas()};
+  abiertas:appEntregasAbiertas(),claves:clavesRegistradas(libro)};
  if(fotoId){out.fotoId=String(fotoId);out.foto=appEntrega(fotoId);}
  if(entregaId){out.entregaId=String(entregaId);out.entrega=appEntrega(entregaId);}
  return out;

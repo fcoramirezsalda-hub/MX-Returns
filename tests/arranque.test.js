@@ -57,17 +57,34 @@ test('al volver a abrir, los operadores salen al instante (guardados en el telé
   await p.context().close();
 });
 
-test('con una entrega guardada, retomarla no hace llamadas extra al servidor', async () => {
+test('con una entrega en curso, al abrir se retoma al instante desde el teléfono, aunque el servidor tarde', async () => {
   const p = await abrirPda();
   await p.click('#mbox >> text=Operador Uno');
   await p.click('#paqs button:text-is("DHL")');
   await p.waitForFunction(() => S.paso === 'escaneo');
-  const id = await p.evaluate(() => S.entrega.id);
+  await p.fill('#scan', 'ABCD12345678');
+  await p.press('#scan', 'Enter');
   llamadas = [];
+  demora = 3000;
   await p.goto(base);
-  await p.waitForFunction(() => S.paso === 'escaneo');
-  assert.equal(await p.evaluate(() => S.entrega.id), id);
+  await p.waitForFunction(() => S.paso === 'escaneo' && S.lote && S.lote.lecturas.length === 1, null, { timeout: 1000 });
+  assert.match(await p.textContent('#estadoCola'), /Conectando/);
   assert.deepEqual(llamadas, ['appInicio']);
+  await p.context().close();
+});
+
+test('sin red se puede escanear: la falla de conexión solo avisa si ya hay configuración guardada', async () => {
+  const p = await abrirPda();
+  await p.waitForSelector('#mbox >> text=Operador Uno');
+  await p.click('#mbox >> text=Operador Uno');
+  colgar = true;
+  await p.evaluate(() => { ESPERA_MS.appInicio = 300; iniciar(); });
+  await p.waitForFunction(() => /Sin conexión/.test($('estadoCola').textContent));
+  assert.ok(!(await p.isVisible('#mbox >> text=Reintentar')), 'no bloquea con un diálogo');
+  await p.click('#paqs button:text-is("FedEx")');
+  await p.fill('#scan', 'ABCD12345678');
+  await p.press('#scan', 'Enter');
+  assert.equal(await p.evaluate(() => S.lote.lecturas.length), 1);
   await p.context().close();
 });
 

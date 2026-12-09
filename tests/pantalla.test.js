@@ -1,4 +1,5 @@
 // Flujo completo en un teléfono simulado contra la demo (pantalla real + servidor real sobre la hoja simulada).
+// Bloque 8: el teléfono junta los escaneos y sube la entrega completa (paquetes y foto) al terminar.
 // Requiere: npm install && npx playwright install chromium. Correr con: npm run test:pantalla
 'use strict';
 const { test, before, after } = require('node:test');
@@ -7,34 +8,43 @@ const { chromium, devices } = require('playwright');
 const { crearServidor } = require('../scripts/demo');
 const { GUIAS } = require('./hoja-simulada');
 
-let navegador, contexto, pagina, entorno, servidor, url;
+let navegador, contexto, pagina, entorno, servidor, url, llamadas = [];
 const espera = ms => new Promise(r => setTimeout(r, ms));
 // PNG de 1×1 para simular la foto.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const registro = () => entorno.hojas.Registro.datos.slice(1).filter(f => f && f[1]);
 const filaDeGuia = g => registro().find(f => String(f[1]) === g);
 const entrega = id => JSON.parse(entorno.props['ENTREGA_' + id] || 'null');
-const conteoEnPantalla = () => pagina.evaluate(() => S.conteo && S.conteo.total);
+const lecturas = () => pagina.evaluate(() => (S.lote ? S.lote.lecturas.length : 0));
 
 async function escanear(guia) {
   await pagina.fill('#scan', guia);
   await pagina.press('#scan', 'Enter');
-  await pagina.waitForFunction(() => !S.procesando && !S.cola.length);
-  await espera(150);
+  await espera(30);
 }
 async function abrir(paq) {
   await pagina.click(`#paqs button:text-is("${paq}")`);
   await pagina.waitForFunction(() => S.paso === 'escaneo');
-  return pagina.evaluate(() => S.entrega.id);
 }
-async function cerrar() {
-  await pagina.click('#entInfo >> text=Cerrar entrega');
+async function terminar() {
+  await pagina.click('#btnTerminar');
   await pagina.click('#btnCerrar');
   await pagina.waitForFunction(() => S.paso === 'fin');
+}
+async function fotoYSubir() {
+  await pagina.setInputFiles('#fotoInput', { name: 'paquetes.png', mimeType: 'image/png', buffer: PNG });
+  await pagina.waitForFunction(() => S.resultado || S.errorSubida, null, { timeout: 10000 });
+}
+async function nuevo() {
+  await pagina.click('#nuevoBtn');
+  await pagina.waitForFunction(() => S.paso === 'entrega');
 }
 
 before(async () => {
   ({ servidor, entorno } = crearServidor());
+  // Cuenta las llamadas al servidor: abrir y escanear no deben hacer ninguna.
+  const api = entorno.api.bind(entorno);
+  entorno.api = (fn, ...args) => { llamadas.push(fn); return api(fn, ...args); };
   await new Promise(r => servidor.listen(0, r));
   url = `http://localhost:${servidor.address().port}/`;
   navegador = await chromium.launch();
@@ -56,8 +66,7 @@ test('paso 2: después del operador se elige la paquetería; sin entrega no se e
   assert.ok(await pagina.isVisible('#paqs >> text=Cliente'));
   assert.ok(!(await pagina.isVisible('#paqs >> text=Cliente / RMA')), 'en pantalla se lee "Cliente"');
   await pagina.evaluate(g => encolar(g), GUIAS.dhl);
-  await espera(200);
-  assert.equal(registro().length, 0);
+  assert.equal(await lecturas(), 0);
 });
 
 test('la pantalla cabe en el teléfono sin desplazamiento horizontal', async () => {
@@ -65,231 +74,217 @@ test('la pantalla cabe en el teléfono sin desplazamiento horizontal', async () 
   assert.equal(scroll, ancho);
 });
 
-test('paso 3: escanear guarda con operador, destinatario, ID y entrega; el conteo es el del servidor', async () => {
-  const id = await abrir('DHL');
-  assert.equal(entrega(id).paqueteria, 'DHL');
-  assert.equal(Object.keys(entorno.hojas).includes('Entregas'), false, 'no hay pestaña Entregas');
+test('paso 3: abrir y escanear no esperan al servidor; cada paquete se ve al instante y se cuenta en el teléfono', async () => {
+  llamadas = [];
+  await abrir('DHL');
   await pagina.click('#dest button:has-text("BringGo")');
   await escanear(GUIAS.dhl);
-  const f = filaDeGuia(GUIAS.dhl);
-  assert.equal(f[2], 'DHL');
-  assert.equal(f[4], 'Operador Uno');
-  assert.equal(f[11], 'BringGo');
-  assert.match(f[10], /^R-\d{6}$/);
-  assert.equal(f[20], id);
-  assert.equal(f[21], 'DHL');
-  assert.equal(f[9] || '', '', 'sin rack');
-  assert.equal(f[12] || '', '', 'sin tipo de ubicación');
-  assert.equal(await conteoEnPantalla(), 1);
-  assert.match(await pagina.textContent('#dest button:has-text("BringGo")'), /1/);
-  assert.match(await pagina.textContent('#conteo'), /Total: 1/);
+  await escanear(GUIAS.jt);
+  assert.deepEqual(llamadas, [], 'ninguna llamada al servidor al abrir ni al escanear');
+  assert.equal(registro().length, 0, 'nada en la hoja hasta subir');
+  assert.equal(await lecturas(), 2);
+  assert.match(await pagina.textContent('#lista'), new RegExp(GUIAS.jt));
+  assert.match(await pagina.textContent('#dest button:has-text("BringGo")'), /2/);
+  assert.match(await pagina.textContent('#conteo'), /Por subir: 2/);
 });
 
 test('tocar un destinatario cambia solo los siguientes paquetes, nunca el anterior (H1)', async () => {
-  await escanear(GUIAS.jt);
   await pagina.click('#dest button:has-text("Shipping Lot")');
-  await espera(300);
-  assert.equal(filaDeGuia(GUIAS.jt)[11], 'BringGo', 'el anterior no cambia');
-  await escanear(GUIAS.estafeta);
-  assert.equal(filaDeGuia(GUIAS.estafeta)[11], 'Shipping Lot');
-  const c = await pagina.evaluate(() => S.conteo);
-  assert.equal(c.BringGo, 2);
-  assert.equal(c['Shipping Lot'], 1);
+  await escanear(GUIAS.paqueteexpress);
+  const d = await pagina.evaluate(() => S.lote.lecturas.map(x => x.destinatario));
+  assert.deepEqual(d, ['BringGo', 'BringGo', 'Shipping Lot']);
 });
 
-test('el destinatario de un paquete ya guardado se corrige en su tarjeta', async () => {
-  await pagina.selectOption('#actual .destSel select', 'Shipping Factory');
-  await espera(400);
-  assert.equal(filaDeGuia(GUIAS.estafeta)[11], 'Shipping Factory');
-  const c = await pagina.evaluate(() => S.conteo);
-  assert.equal(c['Shipping Lot'], 0);
-  assert.equal(c['Shipping Factory'], 1);
+test('el destinatario de un paquete se corrige en su tarjeta; Quitar lo saca de la entrega', async () => {
+  const rid = await pagina.evaluate(g => S.lote.lecturas.find(x => x.guia === g).rid, GUIAS.jt);
+  await pagina.selectOption(`#lista .it:has-text("${GUIAS.jt}") select`, 'Shipping Factory');
+  assert.equal(await pagina.evaluate(r => S.lote.lecturas.find(x => x.rid === r).destinatario, rid), 'Shipping Factory');
+  await escanear(GUIAS.estafeta);
+  await pagina.click(`#lista .it:has-text("${GUIAS.estafeta}") >> text=Quitar`);
+  assert.equal(await lecturas(), 3);
+  await escanear(GUIAS.estafeta); // ya no cuenta como duplicado
+  assert.equal(await lecturas(), 4);
 });
 
 test('la misma guía otra vez sale en rojo como duplicado, no suma y se puede reportar', async () => {
-  await escanear(GUIAS.dhl);
+  await escanear(GUIAS.dhl.slice(1)); // misma DHL sin la J
+  assert.equal(await lecturas(), 4);
   assert.ok(await pagina.isVisible('#lista .it.err >> text=DUPLICADO'));
-  assert.equal(registro().filter(f => String(f[1]) === GUIAS.dhl).length, 1, 'no se guarda dos veces');
-  assert.equal(await conteoEnPantalla(), 3);
-  await pagina.click('#lista .btn.err >> nth=0');
+  assert.match(await pagina.textContent('#lista .it.err'), /en esta entrega/);
+  await pagina.click('#lista .it.err >> text=Reportar');
   await pagina.fill('#nota', 'llegó 2 veces');
   await pagina.click('text=Guardar reporte');
-  await espera(300);
-  const d = entorno.hojas.Duplicados.datos;
-  assert.equal(d[d.length - 1][6], 'llegó 2 veces');
+  assert.equal(await pagina.evaluate(() => S.lote.reportes.length), 1);
 });
 
-test('una lectura con la guía pegada dos veces sale como duplicado (H3)', async () => {
-  await escanear(GUIAS.jt + GUIAS.jt);
-  assert.equal(await pagina.evaluate(() => S.items[0].tipo), 'duplicado');
-  assert.equal(registro().filter(f => String(f[1]) === GUIAS.jt).length, 1);
+test('una lectura con la guía pegada dos veces es una sola guía (H3)', async () => {
+  await escanear(GUIAS.ambigua + GUIAS.ambigua);
+  const l = await pagina.evaluate(() => S.lote.lecturas.map(x => x.guia));
+  assert.ok(l.includes(GUIAS.ambigua));
+  assert.equal(await lecturas(), 5);
 });
 
-test('una guía ambigua se confirma con el menú; Confirmar se desactiva mientras guarda (H2)', async () => {
-  const guia = GUIAS.ambigua;
-  await escanear(guia);
-  const id = filaDeGuia(guia)[10];
-  await pagina.route('**/api', async ruta => {
-    if ((ruta.request().postData() || '').includes('appActualizar')) await espera(800);
-    await ruta.continue();
-  });
-  await pagina.selectOption('#actual .conf select', 'Estafeta');
-  await pagina.click('#actual .conf .btn.ok');
-  const boton = pagina.locator('#actual .conf .btn.ok');
-  assert.equal(await boton.isDisabled(), true);
-  assert.equal((await boton.textContent()).trim(), 'Guardando…');
-  await pagina.evaluate(i => { confirmarPaq(i, false, 'a'); confirmarPaq(i, false, 'a'); }, id);
-  await espera(1200);
-  await pagina.unroute('**/api');
-  const cambios = entorno.hojas['Bitácora'].datos.filter(f => f && f[1] === id && f[3] === 'Paquetería');
-  assert.equal(cambios.length, 1);
-  assert.equal(filaDeGuia(guia)[2], 'Estafeta');
-  assert.equal(filaDeGuia(guia)[17], 'Confirmado');
-});
-
-test('etiqueta SF: no se guarda y los siguientes paquetes van a Shipping Lot (H4)', async () => {
+test('etiqueta SF: no cuenta y los siguientes paquetes van a Shipping Lot (H4)', async () => {
   await pagina.click('#dest button:has-text("BringGo")');
-  await escanear(GUIAS.paqueteexpress);
-  const antes = registro().length;
   await escanear('SF1234567');
-  assert.equal(registro().length, antes, 'la etiqueta no es una fila');
-  assert.equal(filaDeGuia(GUIAS.paqueteexpress)[11], 'BringGo', 'el paquete anterior no cambia');
+  assert.equal(await lecturas(), 5, 'la etiqueta no es un paquete');
   assert.ok(await pagina.isVisible('#dest button.on:has-text("Shipping Lot")'));
-  await escanear('1999999999');
-  assert.equal(filaDeGuia('1999999999')[11], 'Shipping Lot');
 });
 
-test('antes de cerrar se puede cambiar la paquetería de la entrega; los paquetes ya escaneados se pasan a la nueva', async () => {
-  const id = await pagina.evaluate(() => S.entrega && S.entrega.id);
-  assert.ok(id);
+test('antes de terminar se puede cambiar la paquetería de la entrega (solo en el teléfono)', async () => {
+  llamadas = [];
   await pagina.click('#btnCambiarPaq');
   await pagina.click('#mbox button:text-is("Estafeta")');
-  await pagina.waitForFunction(() => S.entrega.paqueteria === 'Estafeta');
   assert.match(await pagina.textContent('#entInfo'), /Estafeta/);
-  registro().filter(f => f[20] === id).forEach(f => assert.equal(f[21], 'Estafeta'));
-  assert.equal(entrega(id).paqueteria, 'Estafeta');
-  // A Cliente, con nombre.
   await pagina.click('#btnCambiarPaq');
   await pagina.click('#mbox button:text-is("Cliente")');
   await pagina.fill('#cambioEntrego', 'Juan Pérez');
   await pagina.click('#cambioCliente >> text=Guardar');
-  await pagina.waitForFunction(() => S.entrega.paqueteria === 'Cliente / RMA');
   assert.match(await pagina.textContent('#entInfo'), /Cliente · Juan Pérez/);
-  // De regreso a DHL para no cambiar las pruebas siguientes.
   await pagina.click('#btnCambiarPaq');
   await pagina.click('#mbox button:text-is("DHL")');
-  await pagina.waitForFunction(() => S.entrega.paqueteria === 'DHL' && !S.entrega.entrego);
-  // Se sigue escaneando: el campo vuelve a tener el foco.
+  assert.equal(await pagina.evaluate(() => S.lote.paqueteria + '|' + S.lote.entrego), 'DHL|');
+  assert.deepEqual(llamadas, []);
   await pagina.waitForFunction(() => document.activeElement === $('scan'));
 });
 
-test('paso 4: no cierra con lecturas sin guardar', async () => {
-  await pagina.evaluate(() => { S.items.unshift({ tipo: 'error', guia: 'X', mensaje: 'sin red', k: 1, job: {} }); });
-  await pagina.click('#entInfo >> text=Cerrar entrega');
-  assert.ok(!(await pagina.isVisible('#declarado')));
-  assert.match(await pagina.textContent('#estadoCola'), /sin guardar/);
-  await pagina.evaluate(() => { S.items.shift(); pintarLista(); });
+test('al recargar la app la entrega sigue en el teléfono, con sus paquetes', async () => {
+  await pagina.reload();
+  await pagina.waitForFunction(() => S.paso === 'escaneo');
+  assert.equal(await lecturas(), 5);
+  assert.match(await pagina.textContent('#lista'), new RegExp(GUIAS.paqueteexpress));
+  assert.match(await pagina.textContent('#entInfo'), /DHL/);
 });
 
-test('paso 4: cerrar no pide ningún total, cierra con el conteo del sistema; paso 5: resumen y nuevo escaneo', async () => {
-  const id = await pagina.evaluate(() => S.entrega.id);
-  const escaneados = await conteoEnPantalla();
-  await pagina.click('#entInfo >> text=Cerrar entrega');
-  assert.equal(await pagina.locator('#modal input').count(), 0, 'no se escribe ningún número');
-  assert.match(await pagina.textContent('#modal'), new RegExp(`Total: ${escaneados} paquetes`));
+test('terminar: total del teléfono, foto, una sola subida con todo; lista de lo recibido y nuevo escaneo', async () => {
+  await espera(300); // deja terminar el appInicio de la recarga
+  llamadas = [];
+  await pagina.click('#btnTerminar');
+  assert.match(await pagina.textContent('#modal'), /Total: 5 paquetes/);
   await pagina.click('#btnCerrar');
   await pagina.waitForFunction(() => S.paso === 'fin');
-  assert.equal(entrega(id).estado, 'Cerrada');
-  assert.ok(entorno.hojas['Bitácora'].datos.some(r => r && r[1] === id && r[7].startsWith('Total ' + escaneados)));
-  assert.match(await pagina.textContent('#resumenFin'), new RegExp(`Total\\s*${escaneados}`));
-  // Paso final de una entrega de paquetería: la foto de los paquetes.
   assert.ok(await pagina.isVisible('#fotoBox'));
-  assert.equal(await pagina.isDisabled('#nuevoBtn'), true, 'sin foto no se empieza otro escaneo');
-  const antes = entorno.archivos.length;
-  await pagina.setInputFiles('#fotoInput', { name: 'paquetes.png', mimeType: 'image/png', buffer: PNG });
-  await pagina.waitForFunction(() => S.foto && S.foto.estado === 'lista');
-  assert.equal(entorno.archivos.length, antes + 1);
-  const archivo = entorno.archivos[entorno.archivos.length - 1];
-  assert.match(archivo.nombre, new RegExp(`^\\d{4}-\\d{2}-\\d{2} \\d{2}-\\d{2} DHL ${id}\\.jpg$`));
-  assert.equal(archivo.tipo, 'image/jpeg', 'se reduce y se manda como JPG');
-  assert.ok(entorno.hojas['Bitácora'].datos.some(r => r && r[1] === id && r[3] === 'Foto' && r[7] === archivo.nombre));
+  assert.ok(!(await pagina.isVisible('#nuevoBtn')), 'sin subir no se empieza otro escaneo');
+  assert.equal(registro().length, 0);
+  await fotoYSubir();
+  assert.deepEqual(llamadas, ['appSubirEntrega'], 'una sola llamada');
+  const r = await pagina.evaluate(() => S.resultado);
+  assert.equal(r.ok, true);
+  assert.equal(r.conteo.total, 5);
+  assert.equal(registro().length, 5);
+  const f = filaDeGuia(GUIAS.dhl);
+  assert.equal(f[4], 'Operador Uno'); assert.equal(f[11], 'BringGo'); assert.equal(f[20], r.id); assert.equal(f[21], 'DHL');
+  assert.equal(filaDeGuia(GUIAS.jt)[11], 'Shipping Factory');
+  assert.equal(filaDeGuia(GUIAS.paqueteexpress)[11], 'Shipping Lot');
+  assert.equal(entrega(r.id).estado, 'Cerrada');
+  assert.equal(entorno.archivos.length, 1);
+  assert.ok(entorno.hojas.Duplicados.datos.some(x => x && x[6] === 'llegó 2 veces'), 'el reporte subió con la entrega');
+  // Paso final: resumen, foto y lista de paquetes recibidos.
+  assert.match(await pagina.textContent('#resumenFin'), new RegExp(`${r.id} guardada`));
   assert.match(await pagina.textContent('#fotoEstado'), /Foto guardada/);
-  assert.equal(await pagina.isDisabled('#nuevoBtn'), false);
-  await pagina.click('text=Nuevo escaneo');
-  assert.ok(await pagina.isVisible('#paqs'));
+  assert.ok(await pagina.isVisible('#fotoVista'));
+  assert.equal(await pagina.locator('#listaFin .it').count(), 5);
+  assert.match(await pagina.textContent('#conteo'), /Total: 5/);
+  assert.equal(await pagina.evaluate(() => localStorage.getItem('ret_lote')), null, 'ya no queda nada por subir');
 });
 
-test('Cliente: nombre opcional', async () => {
-  await pagina.click('#paqs button:text-is("Cliente")');
-  await pagina.fill('#entrego', 'Persona Prueba');
+test('después de subir, una guía ambigua se confirma con el menú (H2)', async () => {
+  const it = `#listaFin .it:has-text("${GUIAS.ambigua}")`;
+  await pagina.selectOption(`${it} select >> nth=0`, 'Estafeta');
+  await pagina.click(`${it} >> text=Confirmar`);
+  await pagina.waitForFunction(g => S.items.some(x => x.guia === g && x.estado === 'Confirmado'), GUIAS.ambigua);
+  assert.equal(filaDeGuia(GUIAS.ambigua)[2], 'Estafeta');
+});
+
+test('nueva entrega: una guía que ya está en la hoja sale en rojo al instante', async () => {
+  await nuevo();
+  await abrir('FedEx');
+  await escanear(GUIAS.jt);
+  assert.equal(await lecturas(), 0);
+  assert.match(await pagina.textContent('#lista .it.err'), /registrado antes/);
+  await pagina.click('#lista .it.err >> text=Eliminar');
+  assert.equal(await pagina.locator('#lista .it').count(), 0);
+});
+
+test('terminar sin paquetes permite cancelar la entrega', async () => {
+  await pagina.click('#btnTerminar');
+  await pagina.click('text=Cancelar esta entrega');
+  await pagina.waitForFunction(() => S.paso === 'entrega');
+  assert.equal(await pagina.evaluate(() => S.lote), null);
+});
+
+test('si la subida falla, los paquetes siguen en el teléfono y Reintentar no duplica nada', async () => {
+  await abrir('Estafeta');
+  await escanear('ABCD12345678');
+  await escanear('ABCD12345679');
+  await terminar();
+  // Se pierde la respuesta: el servidor guardó, pero el teléfono no se enteró.
+  await pagina.route('**/api', async ruta => {
+    const cuerpo = JSON.parse(ruta.request().postData());
+    if (cuerpo.fn !== 'appSubirEntrega') return ruta.continue();
+    entorno.api(cuerpo.fn, ...cuerpo.args);
+    await ruta.abort('connectionreset');
+  });
+  await fotoYSubir();
+  assert.ok(await pagina.evaluate(() => S.errorSubida));
+  assert.match(await pagina.textContent('#fotoEstado'), /siguen guardados en el teléfono/);
+  assert.ok(await pagina.evaluate(() => localStorage.getItem('ret_lote')));
+  await pagina.unroute('**/api');
+  await pagina.click('#fotoAcciones >> text=Reintentar');
+  await pagina.waitForFunction(() => S.resultado);
+  const r = await pagina.evaluate(() => S.resultado);
+  assert.equal(r.reintento, true);
+  assert.equal(registro().filter(f => f[1] === 'ABCD12345678').length, 1);
+  assert.equal(r.conteo.total, 2);
+  await nuevo();
+});
+
+test('Cliente: nombre opcional; también pide foto y se puede subir sin foto con motivo', async () => {
+  await pagina.click('#paqs >> text=Cliente');
+  await pagina.fill('#entrego', 'Ana López');
   await pagina.click('#clienteBox >> text=Empezar');
   await pagina.waitForFunction(() => S.paso === 'escaneo');
-  const id = await pagina.evaluate(() => S.entrega.id);
-  assert.equal(entrega(id).paqueteria, 'Cliente / RMA');
-  assert.equal(entrega(id).entrego, 'Persona Prueba');
-  assert.match(await pagina.textContent('#entInfo'), /Cliente · Persona Prueba/);
-  await escanear('AA999999999MX');
-  await cerrar();
-  assert.equal(entrega(id).estado, 'Cerrada');
-  await pagina.click('text=Nuevo escaneo');
+  await escanear('XYZ123456789');
+  await terminar();
+  assert.ok(await pagina.isVisible('#fotoBox'));
+  await pagina.click('text=Continuar sin foto');
+  await pagina.fill('#motivoSinFoto', 'cámara dañada');
+  await pagina.click('text=Sí, subir sin foto');
+  await pagina.waitForFunction(() => S.resultado);
+  const r = await pagina.evaluate(() => S.resultado);
+  assert.equal(r.paqueteria, 'Cliente / RMA');
+  assert.equal(filaDeGuia('XYZ123456789')[21], 'Cliente / RMA · Ana López');
+  assert.match(await pagina.textContent('#fotoEstado'), /Sin foto/);
+  assert.ok(entorno.hojas['Bitácora'].datos.some(x => x && x[1] === r.id && x[5] === 'Sin foto' && x[7] === 'cámara dañada'));
+  await nuevo();
 });
 
-test('al recargar se retoma la entrega abierta, y después del cierre se vuelve a pedir la foto', async () => {
-  const id = await abrir('UPS');
-  await pagina.reload();
-  await pagina.waitForFunction(() => S.paso === 'escaneo');
-  assert.equal(await pagina.evaluate(() => S.entrega.id), id);
-  await cerrar();
+test('si se recarga después de terminar (paso de la foto), vuelve a la foto', async () => {
+  await abrir('UPS');
+  await escanear('1Z9999999999999999');
+  await terminar();
   await pagina.reload();
   await pagina.waitForFunction(() => S.paso === 'fin');
-  assert.ok(await pagina.isVisible('#fotoBox'), 'la foto sigue pendiente después de recargar');
-  // Sin cámara: continuar sin foto queda en Bitácora.
-  await pagina.click('text=Continuar sin foto');
-  await pagina.fill('#motivoSinFoto', 'Cámara dañada');
-  await pagina.click('text=Sí, continuar sin foto');
-  await pagina.waitForFunction(() => S.foto && S.foto.estado === 'omitida');
-  assert.ok(entorno.hojas['Bitácora'].datos.some(r => r && r[1] === id && r[5] === 'Sin foto' && r[7] === 'Cámara dañada'));
-  await pagina.click('text=Nuevo escaneo');
-  await pagina.reload();
-  await pagina.waitForFunction(() => S.paso === 'entrega');
-});
-
-test('una entrega de Cliente no pide foto', async () => {
-  await pagina.click('#paqs button:text-is("Cliente")');
-  await pagina.click('#clienteBox >> text=Empezar');
+  assert.ok(await pagina.isVisible('#fotoAcciones >> text=Tomar foto y subir'));
+  await pagina.click('#fotoAcciones >> text=Seguir escaneando');
   await pagina.waitForFunction(() => S.paso === 'escaneo');
-  await cerrar();
-  assert.equal(await pagina.isVisible('#fotoBox'), false);
-  assert.equal(await pagina.isDisabled('#nuevoBtn'), false);
-  await pagina.click('text=Nuevo escaneo');
-});
-
-test('escanear en una entrega cerrada desde otro teléfono queda SIN GUARDAR', async () => {
-  const id = await abrir('FedEx');
-  entorno.ctx.appCerrarEntrega(id, 0, 0, 'Operador Dos');
-  await escanear(GUIAS.fedex);
-  assert.ok(await pagina.isVisible('#lista >> text=SIN GUARDAR'));
-  assert.equal(filaDeGuia(GUIAS.fedex), undefined);
+  assert.equal(await lecturas(), 1);
+  await terminar();
+  await fotoYSubir();
+  assert.equal(await pagina.evaluate(() => S.resultado.conteo.total), 1);
+  await nuevo();
 });
 
 test('PDA sin terminador (Inputbox Mode, Terminator None): la guía se toma sola, sin Enter', async () => {
-  // Empieza limpio: la prueba anterior deja una entrega cerrada desde otro teléfono.
-  await pagina.evaluate(() => { localStorage.setItem('ret_entrega', ''); localStorage.setItem('ret_fotoPendiente', ''); });
-  await pagina.reload();
-  await pagina.waitForSelector('#paqs button');
-  await abrir('Estafeta');
-  const antes = registro().length;
-  // El lector pone todo el texto de una vez, sin tecla Enter.
+  await abrir('iMile');
   await pagina.evaluate(() => { const c = $('scan'); c.focus(); c.value = 'SINENTER0001'; c.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: 'SINENTER0001' })); });
-  await pagina.waitForFunction(() => $('scan').value === '' && !S.procesando && !S.cola.length);
-  await espera(200);
-  assert.equal(registro().length, antes + 1);
-  assert.ok(filaDeGuia('SINENTER0001'));
+  await pagina.waitForFunction(() => $('scan').value === '');
+  assert.equal(await lecturas(), 1);
   // Escribir a mano, lento, no se envía solo.
   await pagina.type('#scan', 'ABC123456', { delay: 150 });
   await espera(600);
   assert.equal(await pagina.inputValue('#scan'), 'ABC123456');
-  assert.equal(registro().length, antes + 1);
+  assert.equal(await lecturas(), 1);
   await pagina.fill('#scan', '');
 });
 

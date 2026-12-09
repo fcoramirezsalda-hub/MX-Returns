@@ -195,3 +195,160 @@ function appSinFotoEntrega(id,operador,motivo){
   return {ok:true,id};
  }finally{lock.releaseLock();}
 }
+
+// ---- Bloque 8: la entrega completa se sube de una vez al terminar ----
+// El teléfono junta los escaneos (sin esperar al servidor) y, al terminar, manda en una sola llamada:
+// p = {rid, operador, paqueteria, entrego, inicio, lecturas:[{rid, raw, destinatario, hora}],
+//      foto:{base64, tipo} | null, sinFoto:'motivo' | null, reportes:[{raw, nota}]}
+// El rid de la subida hace que un reintento (se perdió la respuesta) no cree otra entrega ni filas repetidas.
+// El servidor identifica la paquetería, revisa duplicados contra Registro, asigna IDs, escribe todas las
+// filas en pocas escrituras, guarda la foto en Drive y cierra la entrega. El conteo oficial es el suyo.
+const SUBIDA_MAX_LECTURAS=600;
+function ridValido(r){return /^[A-Za-z0-9][A-Za-z0-9-]{7,39}$/.test(String(r||''))?String(r):'';}
+function appSubirEntrega(p){
+ p=p&&typeof p==='object'?p:{};
+ const rid=ridValido(p.rid);if(!rid)return {ok:false,error:'Falta el identificador de la subida'};
+ if(!OPCIONES.slice(0,-1).includes(p.paqueteria))return {ok:false,error:'Paquetería no válida'};
+ const operador=textoLimpio(p.operador);if(!operador)return {ok:false,error:'Falta el operador'};
+ const lecturas=Array.isArray(p.lecturas)?p.lecturas:[];
+ if(lecturas.length>SUBIDA_MAX_LECTURAS)return {ok:false,error:'Demasiadas lecturas en una entrega ('+lecturas.length+')'};
+ const conFoto=!!(p.foto&&p.foto.base64);
+ if(!conFoto&&(p.sinFoto===null||p.sinFoto===undefined))return {ok:false,error:'Falta la foto de los paquetes'};
+ let b64='',tipo='';
+ if(conFoto){
+  tipo=String(p.foto.tipo||'image/jpeg');
+  if(!/^image\/(jpeg|png)$/.test(tipo))return {ok:false,error:'La foto debe ser JPG o PNG'};
+  b64=String(p.foto.base64).replace(/^data:[^,]*,/,'');
+  if(b64.length>FOTO_MAX_BASE64||!/^[A-Za-z0-9+/]+={0,2}$/.test(b64))return {ok:false,error:'La foto no es válida o es demasiado grande'};
+ }
+ const libro=libroRetornos(),props=PropertiesService.getScriptProperties(),claveSubida='SUBIDA_'+rid;
+ const conLock=fn=>{const lock=LockService.getScriptLock();lock.waitLock(30000);try{return fn();}finally{lock.releaseLock();}};
+ // 1) ID de la entrega (bloqueo corto). Un reintento con el mismo rid usa el mismo ID.
+ const id=conLock(()=>{
+  let x=props.getProperty(claveSubida);
+  if(!x){
+   limpiarEntregas();x=siguienteEntrega();
+   guardarEntregaProp({id:x,operador,paqueteria:p.paqueteria,entrego:p.paqueteria==='Cliente / RMA'?textoLimpio(p.entrego||''):'',
+    estado:'Subiendo',apertura:fechaValida(p.inicio).toISOString(),cierre:'',declarado:'',diferencia:'',rid});
+   props.setProperty(claveSubida,x);
+  }
+  return x;
+ });
+ let e=leerEntregaProp(id);
+ if(e&&e.estado==='Cerrada')return resumenSubida(libro,e,null,true);
+ // 2) Foto a Drive, fuera del bloqueo (tarda). Si ya se guardó en un intento anterior, no se sube otra.
+ if(conFoto&&!(e.fotos||[]).length){
+  const carpeta=props.getProperty('CARPETA_FOTOS');
+  if(!carpeta)return {ok:false,error:'Falta configurar la carpeta de fotos (configurarFotos en el editor de Apps Script).'};
+  const nombre=nombreFoto(e,new Date(),tipo==='image/png'?'png':'jpg');
+  const archivo=DriveApp.getFolderById(carpeta).createFile(Utilities.newBlob(Utilities.base64Decode(b64),tipo,nombre));
+  e=conLock(()=>{const x=leerEntregaProp(id);
+   if((x.fotos||[]).length){archivo.setTrashed(true);return x;}
+   x.fotos=[{rid,nombre,url:archivo.getUrl()}];guardarEntregaProp(x);return x;});
+ }
+ // 3) Identificar cada guía (solo lee; fuera del bloqueo).
+ const d=cargarDatos(libro);
+ const items=lecturas.map(l=>{
+  l=l&&typeof l==='object'?l:{};
+  const lectura=String(l.raw||''),g=unaSolaGuia(normalizar(lectura));
+  if(!g||ETIQUETA_SF.test(g))return null;
+  const res=identificar(g,d),est=estadoDe(res);
+  let sugerencia='';
+  if(est.estado!=='Confirmado'&&d.modelo){const ml=predecirML(g,d.modelo);if(ml&&ml.puntaje>=0.5&&ml.carrier!=='Por identificar')sugerencia=ml.carrier;}
+  return {g,lectura,rid:ridValido(l.rid),destinatario:DESTINATARIOS.includes(l.destinatario)?l.destinatario:'',
+   hora:fechaValida(l.hora),res,est,sugerencia,sugerenciaDestino:sugerirDestinatario(g,d),formato:paqueteriasPorFormato(g,d)};
+ }).filter(Boolean);
+ // 4) Escribir y cerrar, dentro del bloqueo.
+ return conLock(()=>{
+  e=leerEntregaProp(id);
+  if(e.estado==='Cerrada')return resumenSubida(libro,e,null,true);
+  const h=libro.getSheetByName('Registro'),u=ultimaFilaGuia(h);
+  const filas=u>=2?h.getRange(2,1,u-1,COL.llego).getDisplayValues():[];
+  const porRid={},porClave={};
+  filas.forEach((f,i)=>{if(f[COL.rid-1])porRid[f[COL.rid-1]]=i;if(f[1]){const k=llaveDuplicado(f[1]);if(!(k in porClave))porClave[k]=i;}});
+  let max=Number(props.getProperty('ULTIMO_ID')||0);
+  filas.forEach(f=>{const m=/^R-(\d+)$/.exec(f[COL.id-1]);if(m)max=Math.max(max,Number(m[1]));});
+  const llego=textoSeguro(llegoCon(e)),nuevas=[],paquetes=[],dups=[];
+  items.forEach(it=>{
+   if(it.rid&&it.rid in porRid){const f=filas[porRid[it.rid]];paquetes.push(paqueteDeFila(f,porRid[it.rid]+2,d));return;}
+   const k=llaveDuplicado(it.g);
+   if(k in porClave){
+    const i=porClave[k],f=i<filas.length?filas[i]:nuevas[i-filas.length];
+    const original={id:f[COL.id-1],fila:i+2,fecha:String(f[0]).slice(0,10),paqueteria:f[2],entrega:f[COL.entrega-1]};
+    paquetes.push({tipo:'duplicado',guia:it.g,lectura:it.lectura,clave:k,original});dups.push({it,k,original});return;
+   }
+   max++;const idR='R-'+String(max).padStart(6,'0'),fila=new Array(COL.llego).fill('');
+   fila[COL.fecha-1]=it.hora;fila[COL.guia-1]=it.g;fila[COL.paqueteria-1]=it.res.carrier;fila[COL.operador-1]=textoSeguro(operador);
+   fila[COL.metodo-1]=it.res.metodo;fila[COL.id-1]=idR;fila[COL.destinatario-1]=it.destinatario;fila[COL.lectura-1]=it.lectura;
+   fila[COL.confianza-1]=it.est.confianza;fila[COL.estado-1]=it.est.estado;fila[COL.origen-1]='PDA';fila[COL.rid-1]=it.rid;
+   fila[COL.entrega-1]=id;fila[COL.llego-1]=llego;
+   porClave[k]=filas.length+nuevas.length;if(it.rid)porRid[it.rid]=filas.length+nuevas.length;
+   nuevas.push(fila);
+   paquetes.push({tipo:'registrado',id:idR,fila:u+nuevas.length,guia:it.g,paqueteria:it.res.carrier,metodo:it.res.metodo,
+    estado:it.est.estado,confianza:it.est.confianza,sugerencia:it.sugerencia,destinatario:it.destinatario,
+    sugerenciaDestino:it.sugerenciaDestino,formato:it.formato,
+    fecha:Utilities.formatDate(it.hora,'America/Mexico_City','HH:mm:ss')});
+  });
+  if(nuevas.length){
+   const f0=u+1,n=nuevas.length;
+   if(f0+n-1>h.getMaxRows())h.insertRowsAfter(h.getMaxRows(),Math.max(200,n));
+   encabezadoRegistro(h,COL.rid,'ID de lectura');encabezadoRegistro(h,COL.entrega,'Entrega');encabezadoRegistro(h,COL.llego,'Llegó con');
+   // Pocas escrituras para todas las filas. D, G, I y P (fórmulas) no se tocan: se escribe por tramos.
+   const tramo=(c1,c2)=>nuevas.map(f=>f.slice(c1-1,c2));
+   h.getRange(f0,COL.fecha,n,1).setNumberFormat('dd/MM/yyyy HH:mm:ss');
+   h.getRange(f0,COL.guia,n,1).setNumberFormat('@');h.getRange(f0,COL.lectura,n,1).setNumberFormat('@');h.getRange(f0,COL.rid,n,1).setNumberFormat('@');
+   h.getRange(f0,COL.fecha,n,3).setValues(tramo(COL.fecha,COL.paqueteria));
+   h.getRange(f0,COL.operador,n,1).setValues(tramo(COL.operador,COL.operador));
+   h.getRange(f0,COL.metodo,n,1).setValues(tramo(COL.metodo,COL.metodo));
+   h.getRange(f0,COL.rack,n,COL.lectura-COL.rack+1).setValues(tramo(COL.rack,COL.lectura));
+   h.getRange(f0,COL.confianza,n,COL.llego-COL.confianza+1).setValues(tramo(COL.confianza,COL.llego));
+   props.setProperty('ULTIMO_ID',String(max));
+  }
+  const conteo=contarEntrega(filas.concat(nuevas),id);
+  Object.assign(e,{estado:'Cerrada',cierre:new Date().toISOString(),cerro:operador});
+  if(!conFoto&&!(e.fotos||[]).length)e.sinFoto=true;
+  guardarEntregaProp(e);
+  // Duplicados: los que el operador reportó con nota y los que el servidor encontró al subir.
+  const notas={};(Array.isArray(p.reportes)?p.reportes:[]).forEach(r=>{if(r&&r.raw)notas[llaveDuplicado(unaSolaGuia(normalizar(r.raw)))]=textoLimpio(r.nota||'');});
+  const hd=libro.getSheetByName('Duplicados');
+  Object.keys(notas).forEach(k=>{if(!dups.some(x=>x.k===k)&&k in porClave){const i=porClave[k],f=i<filas.length?filas[i]:nuevas[i-filas.length];
+   dups.push({it:{g:k,lectura:k},k,original:{id:f[COL.id-1],fila:i+2}});}});
+  if(hd)dups.forEach(x=>hd.appendRow([new Date(),"'"+x.it.lectura,"'"+x.k,x.original.id||'',x.original.fila||'',textoSeguro(operador),
+   textoSeguro(x.k in notas?(notas[x.k]||'Reportado en el teléfono'):'Detectado al subir '+id)]));
+  registrarBitacora(libro,id,'','Entrega','','Cerrada',operador,
+   textoConteo(conteo)+'. Subida desde el teléfono: '+lecturas.length+' lecturas, '+nuevas.length+' nuevas'+(dups.length?', '+dups.length+' duplicadas':''));
+  if((e.fotos||[]).length)registrarBitacora(libro,id,'','Foto','',e.fotos[0].url,operador,e.fotos[0].nombre);
+  else registrarBitacora(libro,id,'','Foto','','Sin foto',operador,textoLimpio(p.sinFoto||''));
+  SpreadsheetApp.flush();
+  return resumenSubida(libro,e,{conteo,paquetes},false);
+ });
+}
+// Hora de la lectura que manda el teléfono; si falta o el reloj del teléfono está muy desfasado, la del servidor.
+function fechaValida(v){const t=v?new Date(v):null,ahora=new Date();
+ return t&&!isNaN(t)&&Math.abs(t-ahora)<2*864e5?t:ahora;}
+function paqueteDeFila(f,fila,d){
+ const conf=Number(String(f[COL.confianza-1]).replace('%',''));
+ return {tipo:'registrado',id:f[COL.id-1],fila,guia:f[COL.guia-1],paqueteria:f[COL.paqueteria-1],metodo:f[COL.metodo-1],
+  estado:f[COL.estado-1],confianza:f[COL.confianza-1]===''||isNaN(conf)?'':(conf>1?conf/100:conf),sugerencia:'',
+  destinatario:f[COL.destinatario-1],sugerenciaDestino:'',formato:d?paqueteriasPorFormato(f[COL.guia-1],d):[],
+  fecha:(/\d{1,2}:\d{2}:\d{2}/.exec(f[0])||[''])[0],reintento:true};
+}
+// Respuesta de la subida. En un reintento (ya cerrada) se arma desde Registro.
+function resumenSubida(libro,e,datos,reintento){
+ if(!datos){
+  const h=libro.getSheetByName('Registro'),u=ultimaFilaGuia(h);
+  const filas=u>=2?h.getRange(2,1,u-1,COL.llego).getDisplayValues():[],paquetes=[];
+  filas.forEach((f,i)=>{if(f[1]&&f[COL.entrega-1]===e.id)paquetes.push(paqueteDeFila(f,i+2,null));});
+  datos={conteo:contarEntrega(filas,e.id),paquetes};
+ }
+ const f=(e.fotos||[])[0];
+ return Object.assign({ok:true,reintento:!!reintento},vistaEntrega(e,datos.conteo),
+  {paquetes:datos.paquetes,foto:f?{nombre:f.nombre,url:f.url}:null});
+}
+// Claves de las guías ya registradas: el teléfono marca al instante un paquete que ya llegó antes.
+function clavesRegistradas(libro){
+ const h=libro.getSheetByName('Registro'),u=ultimaFilaGuia(h);
+ if(u<2)return [];
+ return h.getRange(2,COL.guia,u-1,1).getDisplayValues().map(r=>r[0]?llaveDuplicado(r[0]):'').filter(String);
+}
+

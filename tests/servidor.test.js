@@ -534,3 +534,110 @@ test('cambiar a Cliente guarda el nombre; una entrega cerrada o una paquetería 
   assert.equal(e.ctx.appCambiarPaqueteria(id, 'DHL', '', 'Operador Uno').ok, false);
   assert.notEqual(e.api('appCambiarPaqueteria', id, 'DHL', '', 'Operador Uno').error, 'Función no permitida');
 });
+
+// ---- Bloque 8: la entrega completa se sube al terminar ----
+const lote = (extra = {}) => Object.assign({
+  rid: 'lote-0001-abcd', operador: 'Operador Uno', paqueteria: 'DHL', entrego: '', inicio: new Date().toISOString(),
+  lecturas: [
+    { rid: 'lec-0001-aaaa', raw: GUIAS.dhl, destinatario: 'BringGo' },
+    { rid: 'lec-0002-aaaa', raw: GUIAS.jt, destinatario: 'Shipping Factory' },
+    { rid: 'lec-0003-aaaa', raw: GUIAS.ambigua, destinatario: 'Shipping Lot' },
+  ],
+  foto: { base64: FOTO, tipo: 'image/jpeg' }, sinFoto: null, reportes: [],
+}, extra);
+
+test('subir entrega: escribe todas las filas, la foto y cierra, con el conteo del servidor', () => {
+  const e = crearEntorno();
+  const r = plano(e.ctx.appSubirEntrega(lote()));
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.id, 'E-000001');
+  assert.equal(r.estado, 'Cerrada');
+  assert.deepEqual([r.conteo.total, r.conteo.BringGo, r.conteo['Shipping Factory'], r.conteo['Shipping Lot']], [3, 1, 1, 1]);
+  assert.equal(r.paquetes.length, 3);
+  assert.ok(r.paquetes.every(x => x.tipo === 'registrado' && /^R-\d{6}$/.test(x.id)));
+  assert.equal(new Set(r.paquetes.map(x => x.id)).size, 3);
+  assert.match(r.foto.nombre, /DHL E-000001\.jpg$/);
+  assert.equal(e.archivos.length, 1);
+  const filas = e.filas('Registro').slice(1).filter(f => f[1]);
+  assert.equal(filas.length, 3);
+  const f = filas.find(x => x[1] === GUIAS.dhl);
+  assert.equal(f[2], 'DHL'); assert.equal(f[4], 'Operador Uno'); assert.equal(f[11], 'BringGo');
+  assert.equal(f[18], 'PDA'); assert.equal(f[19], 'lec-0001-aaaa'); assert.equal(f[20], 'E-000001'); assert.equal(f[21], 'DHL');
+  assert.equal(filas.find(x => x[1] === GUIAS.ambigua)[17], 'Pendiente');
+  assert.equal(ent(e, 'E-000001').estado, 'Cerrada');
+  const b = bitacora(e, 'E-000001');
+  assert.ok(b.some(x => x[3] === 'Entrega' && x[5] === 'Cerrada' && /Total 3/.test(x[7])));
+  assert.ok(b.some(x => x[3] === 'Foto' && x[5] === r.foto.url));
+});
+
+test('subir entrega: un reintento con el mismo rid no crea otra entrega, filas ni foto', () => {
+  const e = crearEntorno();
+  const a = plano(e.ctx.appSubirEntrega(lote()));
+  const b = plano(e.ctx.appSubirEntrega(lote()));
+  assert.equal(b.ok, true);
+  assert.equal(b.reintento, true);
+  assert.equal(b.id, a.id);
+  assert.equal(b.conteo.total, 3);
+  assert.deepEqual(b.paquetes.map(x => x.id).sort(), a.paquetes.map(x => x.id).sort());
+  assert.equal(e.filas('Registro').slice(1).filter(f => f[1]).length, 3);
+  assert.equal(e.archivos.length, 1);
+  assert.equal(e.props.ULTIMA_ENTREGA, '1');
+});
+
+test('subir entrega: duplicados contra Registro y dentro de la misma entrega no se escriben y quedan en Duplicados', () => {
+  const e = crearEntorno();
+  e.ctx.appSubirEntrega(lote());
+  const r = plano(e.ctx.appSubirEntrega(lote({
+    rid: 'lote-0002-abcd', paqueteria: 'FedEx',
+    lecturas: [
+      { rid: 'lec-0010-bbbb', raw: GUIAS.dhl.slice(1), destinatario: 'BringGo' }, // misma DHL sin la J
+      { rid: 'lec-0011-bbbb', raw: GUIAS.fedex, destinatario: 'BringGo' },
+      { rid: 'lec-0012-bbbb', raw: GUIAS.fedex05, destinatario: 'BringGo' }, // mismo rastreo FedEx
+    ],
+    reportes: [{ raw: GUIAS.fedex05, nota: 'llegó 2 veces' }],
+  })));
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.conteo.total, 1);
+  assert.deepEqual(r.paquetes.map(x => x.tipo), ['duplicado', 'registrado', 'duplicado']);
+  assert.equal(r.paquetes[0].original.entrega, 'E-000001');
+  assert.equal(e.filas('Registro').slice(1).filter(f => f[1]).length, 4);
+  const dups = e.filas('Duplicados').slice(1).filter(f => f[1]);
+  assert.equal(dups.length, 2);
+  assert.ok(dups.some(f => f[6] === 'llegó 2 veces'));
+  assert.ok(dups.some(f => /Detectado al subir E-000002/.test(f[6])));
+});
+
+test('subir entrega: etiquetas SF y lecturas vacías no se guardan; sin foto queda anotado', () => {
+  const e = crearEntorno();
+  const r = plano(e.ctx.appSubirEntrega(lote({
+    paqueteria: 'Cliente / RMA', entrego: '=Ana',
+    lecturas: [{ rid: 'lec-0020-cccc', raw: 'SF1234567', destinatario: 'Shipping Lot' }, { raw: '   ' }, { rid: 'lec-0021-cccc', raw: GUIAS.estafeta, destinatario: 'Shipping Lot' }],
+    foto: null, sinFoto: 'cámara dañada',
+  })));
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.conteo.total, 1);
+  assert.equal(r.sinFoto, true);
+  assert.equal(e.archivos.length, 0);
+  assert.equal(e.filas('Registro').slice(1).find(f => f[1])[21], 'Cliente / RMA · =Ana');
+  assert.ok(bitacora(e, r.id).some(x => x[3] === 'Foto' && x[5] === 'Sin foto' && x[7] === 'cámara dañada'));
+});
+
+test('subir entrega: rechaza sin foto ni motivo, paquetería inválida, sin rid y es función permitida', () => {
+  const e = crearEntorno();
+  assert.match(e.ctx.appSubirEntrega(lote({ foto: null })).error, /foto/);
+  assert.equal(e.ctx.appSubirEntrega(lote({ paqueteria: 'Inventada' })).ok, false);
+  assert.equal(e.ctx.appSubirEntrega(lote({ rid: '' })).ok, false);
+  assert.equal(e.ctx.appSubirEntrega(lote({ foto: { base64: '<script>', tipo: 'image/jpeg' } })).ok, false);
+  assert.equal(e.filas('Registro').slice(1).filter(f => f[1]).length, 0);
+  assert.notEqual(e.api('appSubirEntrega', lote({ rid: 'lote-0099-zzzz' })).error, 'Función no permitida');
+});
+
+test('subir entrega: nunca escribe en las columnas de fórmulas (D, G, I, P) y appInicio manda las claves', () => {
+  const e = crearEntorno();
+  e.ctx.appSubirEntrega(lote());
+  const h = e.hojas.Registro;
+  for (let fila = 2; fila <= 4; fila++) for (const c of [4, 7, 9, 16]) assert.equal(h.texto[`${fila},${c}`] || '', '', `fila ${fila} col ${c}`);
+  const claves = plano(e.ctx.appInicio('', '')).claves;
+  assert.ok(claves.includes(GUIAS.dhl.slice(1)), 'DHL sin la J');
+  assert.equal(claves.length, 3);
+});
