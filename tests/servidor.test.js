@@ -497,3 +497,40 @@ test('appInicio: solo lo que usa la pantalla, con la entrega guardada y las abie
   // Sin argumentos (pantalla anterior) sigue funcionando.
   assert.ok(plano(e.ctx.appInicio()).operadores.length > 0);
 });
+
+// ---- Cambiar la paquetería de la entrega antes de cerrar ----
+test('cambiar la paquetería de una entrega abierta actualiza V de sus paquetes, no C, y queda en Bitácora', () => {
+  const e = crearEntorno();
+  const a = abrir(e, 'DHL').id;
+  e.ctx.appEscanear(GUIAS.jt, enEntrega(a));
+  const b = abrir(e, 'FedEx').id;
+  e.ctx.appEscanear(GUIAS.fedex, enEntrega(b));
+  e.ctx.appEscanear(GUIAS.dhl, enEntrega(a));
+  const r = plano(e.ctx.appCambiarPaqueteria(a, 'Estafeta', 'ignorado', 'Operador Uno'));
+  assert.equal(r.ok, true);
+  assert.equal(r.paqueteria, 'Estafeta');
+  assert.equal(r.entrego, '', 'el nombre solo aplica a Cliente');
+  assert.equal(r.conteo.total, 2);
+  const filas = e.filas('Registro').slice(1).filter(f => f[1]);
+  filas.filter(f => f[20] === a).forEach(f => assert.equal(f[21], 'Estafeta'));
+  assert.equal(filas.find(f => f[20] === b)[21], 'FedEx', 'otra entrega no cambia');
+  assert.equal(filas.find(f => f[1] === GUIAS.jt)[2], 'J&T', 'la paquetería de la guía no cambia');
+  assert.ok(bitacora(e, a).some(x => x[3] === 'Paquetería de la entrega' && x[4] === 'DHL' && x[5] === 'Estafeta'));
+  // Los paquetes siguientes ya llegan con la nueva.
+  e.ctx.appEscanear(GUIAS.estafeta, enEntrega(a));
+  e.filas('Registro').slice(1).filter(f => f[1] && f[20] === a).forEach(f => assert.equal(f[21], 'Estafeta'));
+});
+
+test('cambiar a Cliente guarda el nombre; una entrega cerrada o una paquetería inválida no se cambian', () => {
+  const e = crearEntorno();
+  const { id } = abrir(e, 'DHL');
+  e.ctx.appEscanear(GUIAS.dhl, enEntrega(id));
+  const r = e.ctx.appCambiarPaqueteria(id, 'Cliente / RMA', '=Juan', 'Operador Uno');
+  assert.equal(r.ok, true);
+  assert.equal(r.entrego, '=Juan');
+  assert.equal(e.filas('Registro').slice(1).find(f => f[1] === GUIAS.dhl)[21], 'Cliente / RMA · =Juan');
+  assert.equal(e.ctx.appCambiarPaqueteria(id, 'Inventada', '', 'Operador Uno').ok, false);
+  e.ctx.appCerrarEntrega(id, null, 0, 'Operador Uno');
+  assert.equal(e.ctx.appCambiarPaqueteria(id, 'DHL', '', 'Operador Uno').ok, false);
+  assert.notEqual(e.api('appCambiarPaqueteria', id, 'DHL', '', 'Operador Uno').error, 'Función no permitida');
+});

@@ -131,3 +131,14 @@ Pedido de Francisco: al cerrar una entrega de una paquetería, tomar una foto de
 - [x] Pruebas: 4 del servidor y 2 de pantalla (subida, nombre, reintento sin duplicar, datos inválidos, sin carpeta, sin foto, Cliente sin foto, foto pendiente al recargar).
 
 Aviso: la carpeta "Retornos" está compartida como "cualquier persona con el enlace". Las fotos mostrarán guías y direcciones: conviene cambiarla a acceso restringido.
+
+## Bloque 7. Cambiar la paquetería de una entrega antes de cerrarla
+
+**Estado:** Hecho en el repositorio (09/12/2026). Falta publicarlo.
+
+Pedido de Francisco: poder cambiar la paquetería antes de cerrar (por ejemplo, si se tocó la equivocada).
+
+- [x] Botón "Cambiar" junto a la paquetería de la entrega abierta (paso 3). Abre la lista de paqueterías; Cliente pide el nombre (opcional).
+- [x] `appCambiarPaqueteria` (dentro del bloqueo): solo con la entrega abierta. Cambia "Llegó con" (columna V) de los paquetes ya escaneados de esa entrega y los siguientes llegan con la nueva. La paquetería de cada guía (columna C) no cambia. Queda en Bitácora ("Paquetería de la entrega", antes y después).
+- [x] Una entrega cerrada no se cambia (primero se reabre). La foto toma el nombre de la paquetería vigente al cerrar.
+- [x] Pruebas: 2 del servidor y 1 de pantalla.

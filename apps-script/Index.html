@@ -63,6 +63,8 @@ main{padding:10px 12px 90px}
 #modal h3{margin:0 0 10px}
 #modal .opts{display:grid;gap:8px;margin:10px 0}
 #modal .opts button{padding:14px;font-size:16px;border:2px solid var(--line);border-radius:8px;background:#fff;font-weight:bold}
+#modal .opts button.on{border-color:var(--pri);background:var(--pri);color:#fff}#modal .opts button.gray{color:#6b7280}
+.btn.chico{padding:4px 10px;font-size:13px;margin-left:6px;vertical-align:middle}
 #modal textarea{width:100%;font-size:16px;padding:8px;border-radius:8px;border:2px solid var(--line)}
 .hide{display:none!important}
 .paqs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -280,7 +282,7 @@ function elegirPaq(p){
 let abriendo=false;
 function abrirEntrega(p,entrego){
  if(abriendo)return;if(!S.operador){elegirOperador();return;}abriendo=true;$('estadoCola').textContent='Abriendo entrega…';
- run('appAbrirEntrega',S.operador,p,String(entrego||'').trim()).then(r=>{if(!r.ok){toast(r.error,'err');return;}aviso('ok');ponerEntrega(r);})
+ run('appAbrirEntrega',S.operador,p,String(entrego||'').trim()).then(r=>{if(!r.ok){toast(r.error,'err');return;}aviso('ok');$('estadoCola').textContent='Listo';ponerEntrega(r);})
   .catch(e=>toast('No se abrió la entrega: '+e.message,'err')).finally(()=>{abriendo=false;});
 }
 function retomarEntrega(id){
@@ -297,9 +299,34 @@ function ponerEntrega(e){
 // ---- Paso 3: escaneo ----
 function pintarEscaneo(){
  const e=S.entrega;if(!e)return;
- $('entInfo').innerHTML=`<div class="row"><div><p class="lbl">Entrega</p><b>${esc(e.id)}</b> · ${esc(nombrePaq(e.paqueteria))}${e.entrego?' · '+esc(e.entrego):''}</div>
+ $('entInfo').innerHTML=`<div class="row"><div><p class="lbl">Entrega</p><b>${esc(e.id)}</b> · ${esc(nombrePaq(e.paqueteria))}${e.entrego?' · '+esc(e.entrego):''}
+   <button class="btn gray chico" id="btnCambiarPaq" onclick="pedirCambioPaq()">Cambiar</button></div>
   <button class="btn err" onclick="pedirCierre()">Cerrar entrega</button></div>`;
  pintarDest();
+}
+// Cambiar la paquetería de la entrega abierta (si se tocó la equivocada). Solo cambia "Llegó con" (columna V)
+// de esta entrega; la paquetería de cada guía (columna C) no cambia. Se puede seguir escaneando mientras tanto.
+function pedirCambioPaq(){
+ const e=S.entrega;if(!e)return;
+ modal(`<h3>¿Qué paquetería llegó?</h3><p class="meta">Entrega ${esc(e.id)}. Los paquetes ya escaneados se pasan a la nueva.</p>
+  <div class="opts">${S.cfg.paqueterias.map(p=>`<button class="${p===e.paqueteria?'on':''}" onclick="cambiarPaq('${escJs(p)}')">${esc(nombrePaq(p))}</button>`).join('')}</div>
+  <div id="cambioCliente" class="hide" style="margin-top:10px"><p class="lbl">Nombre de quien lo trajo (opcional)</p>
+   <input id="cambioEntrego" class="campo" autocomplete="off" maxlength="80" value="${esc(e.paqueteria==='Cliente / RMA'?e.entrego||'':'')}">
+   <button class="btn ancho" style="margin-top:8px" onclick="cambiarPaq('Cliente / RMA',true)">Guardar</button></div>
+  <div class="opts"><button class="gray" onclick="cerrarModal();foco()">Cancelar</button></div>`,true);
+}
+let cambiandoPaq=false;
+function cambiarPaq(p,conNombre){
+ if(p==='Cliente / RMA'&&!conNombre){$('cambioCliente').classList.remove('hide');setTimeout(()=>$('cambioEntrego').focus(),50);return;}
+ if(cambiandoPaq||!S.entrega)return;cambiandoPaq=true;
+ const entrego=p==='Cliente / RMA'?(($('cambioEntrego')||{}).value||'').trim():'';cerrarModal();
+ $('estadoCola').textContent='Cambiando paquetería…';
+ run('appCambiarPaqueteria',S.entrega.id,p,entrego,S.operador).then(r=>{
+  if(!r.ok){toast(r.error,'err');return;}
+  if(S.entrega&&S.entrega.id===r.id){S.entrega=r;S.conteo=r.conteo;}
+  toast('Ahora la entrega es de '+nombrePaq(r.paqueteria)+(r.entrego?' · '+r.entrego:''),'ok');aviso('ok');
+  if(S.paso==='escaneo')pintarEscaneo();pintarConteo();
+ }).catch(e=>toast('No se cambió la paquetería: '+e.message,'err')).finally(()=>{cambiandoPaq=false;foco();});
 }
 // Los botones solo cambian el destinatario de los paquetes SIGUIENTES. El anterior se corrige en su tarjeta.
 function pintarDest(){

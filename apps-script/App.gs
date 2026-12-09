@@ -29,7 +29,7 @@ function doGet(e){
 // Recibe {k, fn, args} como texto JSON y responde {ok, r} o {ok:false, error}.
 const API_PERMITIDAS=['appInicio','appResumen','appEscanear','appActualizar','appPendientes','appReportarDuplicado','appDescartarDuplicado','appCerrarBolsa','appSinRack',
  'appAbrirEntrega','appEntrega','appEntregasAbiertas','appCerrarEntrega','appReabrirEntrega',
- 'appFotoEntrega','appSinFotoEntrega'];
+ 'appFotoEntrega','appSinFotoEntrega','appCambiarPaqueteria'];
 function doPost(e){
  const json=o=>ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
  let pedido;

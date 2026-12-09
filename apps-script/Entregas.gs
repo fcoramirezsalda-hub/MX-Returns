@@ -113,6 +113,36 @@ function appReabrirEntrega(id,operador,motivo){
  }finally{lock.releaseLock();}
 }
 
+// Cambiar la paquetería (o el nombre del cliente) de una entrega ABIERTA, por ejemplo si se tocó la equivocada.
+// Actualiza la columna V ("Llegó con") de los paquetes ya escaneados de esa entrega; la columna C (paquetería
+// de la guía) no cambia. Queda en Bitácora. Una entrega cerrada no se cambia: primero se reabre.
+function appCambiarPaqueteria(id,paqueteria,entrego,operador){
+ if(!OPCIONES.slice(0,-1).includes(paqueteria))return {ok:false,error:'Paquetería no válida'};
+ const libro=libroRetornos(),lock=LockService.getScriptLock();lock.waitLock(30000);
+ try{
+  const e=leerEntregaProp(id);if(!e)return {ok:false,error:'No existe la entrega '+id};
+  if(e.estado!=='Abierta')return {ok:false,error:'La entrega '+id+' ya está cerrada'};
+  const nuevoEntrego=paqueteria==='Cliente / RMA'?textoLimpio(entrego||''):'';
+  const antes=llegoCon(e);
+  if(e.paqueteria===paqueteria&&(e.entrego||'')===nuevoEntrego)return Object.assign({ok:true},vistaEntrega(e,conteoEntrega(libro,id)));
+  e.paqueteria=paqueteria;e.entrego=nuevoEntrego;guardarEntregaProp(e);
+  // Columna V de los paquetes de esta entrega: se escribe por tramos seguidos para no tocar otras filas.
+  const h=libro.getSheetByName('Registro'),u=ultimaFilaGuia(h);
+  if(u>=2){
+   const ents=h.getRange(2,COL.entrega,u-1,1).getDisplayValues(),valor=textoSeguro(llegoCon(e));
+   let i=0;
+   while(i<ents.length){
+    if(ents[i][0]!==id){i++;continue;}
+    let j=i;while(j<ents.length&&ents[j][0]===id)j++;
+    h.getRange(i+2,COL.llego,j-i,1).setValues(Array.from({length:j-i},()=>[valor]));
+    i=j;
+   }
+  }
+  registrarBitacora(libro,id,'','Paquetería de la entrega',antes,llegoCon(e),operador,'Cambio antes de cerrar');
+  return Object.assign({ok:true},vistaEntrega(e,conteoEntrega(libro,id)));
+ }finally{lock.releaseLock();}
+}
+
 // ---- Foto de los paquetes recibidos (último paso de una entrega de paquetería) ----
 // La carpeta de Drive se guarda en Propiedades del script (CARPETA_FOTOS), no en el código:
 // el repositorio es público y las fotos muestran guías reales.

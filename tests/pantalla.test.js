@@ -159,6 +159,30 @@ test('etiqueta SF: no se guarda y los siguientes paquetes van a Shipping Lot (H4
   assert.equal(filaDeGuia('1999999999')[11], 'Shipping Lot');
 });
 
+test('antes de cerrar se puede cambiar la paquetería de la entrega; los paquetes ya escaneados se pasan a la nueva', async () => {
+  const id = await pagina.evaluate(() => S.entrega && S.entrega.id);
+  assert.ok(id);
+  await pagina.click('#btnCambiarPaq');
+  await pagina.click('#mbox button:text-is("Estafeta")');
+  await pagina.waitForFunction(() => S.entrega.paqueteria === 'Estafeta');
+  assert.match(await pagina.textContent('#entInfo'), /Estafeta/);
+  registro().filter(f => f[20] === id).forEach(f => assert.equal(f[21], 'Estafeta'));
+  assert.equal(entrega(id).paqueteria, 'Estafeta');
+  // A Cliente, con nombre.
+  await pagina.click('#btnCambiarPaq');
+  await pagina.click('#mbox button:text-is("Cliente")');
+  await pagina.fill('#cambioEntrego', 'Juan Pérez');
+  await pagina.click('#cambioCliente >> text=Guardar');
+  await pagina.waitForFunction(() => S.entrega.paqueteria === 'Cliente / RMA');
+  assert.match(await pagina.textContent('#entInfo'), /Cliente · Juan Pérez/);
+  // De regreso a DHL para no cambiar las pruebas siguientes.
+  await pagina.click('#btnCambiarPaq');
+  await pagina.click('#mbox button:text-is("DHL")');
+  await pagina.waitForFunction(() => S.entrega.paqueteria === 'DHL' && !S.entrega.entrego);
+  // Se sigue escaneando: el campo vuelve a tener el foco.
+  await pagina.waitForFunction(() => document.activeElement === $('scan'));
+});
+
 test('paso 4: no cierra con lecturas sin guardar', async () => {
   await pagina.evaluate(() => { S.items.unshift({ tipo: 'error', guia: 'X', mensaje: 'sin red', k: 1, job: {} }); });
   await pagina.click('#entInfo >> text=Cerrar entrega');
