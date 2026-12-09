@@ -134,7 +134,7 @@ Aviso: la carpeta "Retornos" está compartida como "cualquier persona con el enl
 
 ## Bloque 7. Cambiar la paquetería de una entrega antes de cerrarla
 
-**Estado:** Hecho en el repositorio (09/12/2026). Falta publicarlo.
+**Estado:** Publicado (09/12/2026): servidor en Apps Script (nueva versión) y pantalla en GitHub Pages.
 
 Pedido de Francisco: poder cambiar la paquetería antes de cerrar (por ejemplo, si se tocó la equivocada).
 
@@ -145,7 +145,7 @@ Pedido de Francisco: poder cambiar la paquetería antes de cerrar (por ejemplo, 
 
 ## Bloque 8. Escaneo en el teléfono y subida al terminar, con la foto
 
-**Estado:** Hecho en el repositorio (09/12/2026). Falta publicarlo y probarlo en un PDA.
+**Estado:** Publicado (09/12/2026): servidor en Apps Script (nueva versión, revisado igual al repositorio) y pantalla en GitHub Pages. Falta probarlo en un PDA.
 
 Pedido de Francisco: para ahorrar tiempo, el PDA junta los escaneos y los sube a la hoja una sola vez, al cerrar la entrega con la foto. Orden: abrir la app → operador → paquetería (o Cliente con su nombre) → destino (BringGo, Shipping Lot o Shipping Factory) → escanear con el láser → foto → lista de paquetes recibidos con la foto → nuevo escaneo.
 

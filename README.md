@@ -27,7 +27,7 @@ Solo cuando Francisco lo pida. **Siempre va primero el servidor**: el servidor n
    2. En el editor, elegir la función **`configurarFotos`** y tocar **Ejecutar**. Google pide el permiso de Drive: aceptarlo. El registro de ejecución debe decir "Las fotos se guardan en la carpeta: …".
    Sin este paso la app avisa "Falta configurar la carpeta de fotos". El ID de la carpeta no se sube a este repositorio.
 4. En Apps Script: **Implementar → Administrar implementaciones → ✏️ → Versión: Nueva versión → Implementar**. La URL `/exec` no cambia.
-5. **Pantalla.** `npm run pagina`, hacer commit y subir la rama a `app-recepcion` y a `gh-pages` (GitHub Pages publica desde `gh-pages`).
+5. **Pantalla.** `npm run pagina`, hacer commit y subir la rama `app-recepcion` (GitHub Pages publica desde esa rama: subirla publica la pantalla, por eso va después del servidor). Si cambió `apps-script/Index.html`, el workflow **APK RetornosMX** compila un APK nuevo.
 6. Recargar la página en los teléfonos.
 
 ## Configurar un teléfono
