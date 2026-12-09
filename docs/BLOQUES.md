@@ -132,6 +132,8 @@ Pedido de Francisco: al cerrar una entrega de una paquetería, tomar una foto de
 
 Aviso: la carpeta "Retornos" está compartida como "cualquier persona con el enlace". Las fotos mostrarán guías y direcciones: conviene cambiarla a acceso restringido.
 
+Cambio (09/12/2026): las fotos se guardan en una unidad compartida del Drive del trabajo (`CARPETA_FOTOS`), para no ocupar el Drive personal. Revisado con la foto de E-000004: está en la unidad compartida y no se puede abrir con el enlace.
+
 ## Bloque 7. Cambiar la paquetería de una entrega antes de cerrarla
 
 **Estado:** Publicado (09/12/2026): servidor en Apps Script (nueva versión) y pantalla en GitHub Pages.
