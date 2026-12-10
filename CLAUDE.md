@@ -16,7 +16,7 @@ El detalle, el estado y los criterios de cada bloque están en `docs/BLOQUES.md`
 
 - `apps-script/Código.gs`: identificación de paquetería, duplicados, IDs, bitácora, modelo ML. Aquí está `COL` (columnas de Registro).
 - `apps-script/App.gs`: acceso, `doPost`, escaneo, correcciones, racks y bolsas.
-- `apps-script/Entregas.gs`: entregas (estado en Propiedades del script; sin pestaña propia), `appSubirEntrega` (la entrega completa con su foto, de una vez) y la foto en Drive (carpeta en `CARPETA_FOTOS`). Las funciones de abrir/escanear/cerrar una por una quedan para pantallas anteriores.
+- `apps-script/Entregas.gs`: entregas (estado en Propiedades del script; sin pestaña propia), `appSubirEntrega` (la entrega completa con su foto, de una vez) y la foto en Drive (carpeta en `CARPETA_FOTOS`). Las del flujo anterior (escanear una por una, abrir/cerrar/reabrir entregas, racks y bolsas) se quitaron en el Bloque 10. `depurarDatosViejos()` (desde el editor) limpia lo que dejaron en Propiedades.
 - `apps-script/Index.html`: toda la pantalla (HTML, CSS y JS, sin compilar).
 - `index.html` (raíz): copia para GitHub Pages. No se edita; se genera con `npm run pagina`.
 - `android-app/`: APK RetornosMX (Capacitor). Copia `apps-script/Index.html` al compilar; `MainActivity.java` pasa las lecturas del láser por Broadcast a `escaneoNativo()`. No lleva la URL `/exec` ni el código.

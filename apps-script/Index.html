@@ -99,8 +99,7 @@ main{padding:10px 12px 90px}
     <button class="btn ancho" style="margin-top:8px" onclick="abrirEntrega('Cliente / RMA',$('entrego').value)">Empezar</button>
    </div>
   </div>
-  <div id="abiertas"></div>
- </section>
+  </section>
  <!-- Paso 3: escaneo -->
  <section id="paso_escaneo" class="hide">
   <section class="card" id="entInfo"></section>
@@ -183,7 +182,7 @@ function leerConfig(texto){
 })();
 // Límite de espera por llamada: sin él, una red mala deja la pantalla en "Conectando…" para siempre.
 // Un reintento de escaneo o de foto lleva el mismo rid, así que cortar la espera no duplica nada.
-const ESPERA_MS={appInicio:20000,appFotoEntrega:120000,appSubirEntrega:180000},ESPERA_DEF=45000;
+const ESPERA_MS={appInicio:20000,appSubirEntrega:180000},ESPERA_DEF=45000;
 function run(fn,...args){
  if(EN_APPS_SCRIPT)return new Promise((ok,ko)=>google.script.run.withSuccessHandler(ok).withFailureHandler(ko)[fn](...args));
  if(!API.url||!API.k){configurar();const e=new Error('Falta configurar la conexión');e.sinConfig=true;return Promise.reject(e);}
@@ -246,12 +245,12 @@ function actualizarCfg(r){
  if(Array.isArray(r.claves)){r.claves.forEach(k=>S.claves.add(k));localSet('claves',JSON.stringify(r.claves));}
 }
 function iniciar(){
- // Llaves del flujo anterior (la entrega vivía en el servidor): ya no se usan.
- localSet('entrega','');localSet('fotoPendiente','');
+ // Llaves del flujo anterior (entrega en el servidor, rack y tipo de ubicación): se borran del teléfono.
+ ['entrega','fotoPendiente','rack','tipo'].forEach(k=>{try{localStorage.removeItem('ret_'+k);}catch(e){}});
  if(!S.claves.size)clavesGuardadas().forEach(k=>S.claves.add(k));
  if(!S.cfg){const c=cfgGuardada();if(c){S.cfg=c;if(!S.operador)elegirOperador();else retomar();}}
  cargando=true;$('estadoCola').textContent='Conectando…';
- run('appInicio','','').then(r=>{cargando=false;actualizarCfg(r);
+ run('appInicio').then(r=>{cargando=false;actualizarCfg(r);
   $('estadoCola').textContent='Listo';$('op').textContent=S.operador||'Elegir operador';
   if(!S.operador){if(!modalAbierto||modalOperador)elegirOperador();}
   else if(!S.paso||S.retomarPendiente)retomar();
@@ -316,7 +315,7 @@ function retomar(){
 // ---- Paso 2: paquetería o cliente ----
 function pintarEntrega(){
  $('paqs').innerHTML=S.cfg.paqueterias.map(p=>`<button onclick="elegirPaq('${escJs(p)}')">${esc(nombrePaq(p))}</button>`).join('');
- $('clienteBox').classList.add('hide');$('entrego').value='';$('abiertas').innerHTML='';
+ $('clienteBox').classList.add('hide');$('entrego').value='';
 }
 function elegirPaq(p){
  if(p==='Cliente / RMA'){$('clienteBox').classList.remove('hide');setTimeout(()=>$('entrego').focus(),50);return;}
@@ -607,7 +606,7 @@ function nuevoEscaneo(){
  if(!S.resultado){toast('Primero sube la entrega','warn');return;}
  S.resultado=null;S.fotoVista='';S.errorSubida='';S.items=[];S.vistos={};S.elegidas={};irA('entrega');
  // En segundo plano: guías registradas desde otros teléfonos, para marcar duplicados.
- run('appInicio','','').then(actualizarCfg).catch(()=>{});
+ run('appInicio').then(actualizarCfg).catch(()=>{});
 }
 
 // ---- Escaneo con cámara ----

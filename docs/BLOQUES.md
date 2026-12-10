@@ -56,6 +56,8 @@ Revisión de la hoja "Escaneo de Retornos": 418 registros nuevos (R-000419 a R-0
 
 ## Bloque 2. Entregas en el servidor (`apps-script/Entregas.gs`)
 
+> Las funciones de este bloque se quitaron en el Bloque 10: la pantalla actual sube la entrega completa con `appSubirEntrega` (Bloque 8).
+
 **Estado:** Hecho (08/12/2026). Falta publicarlo.
 
 Decisiones de Francisco (08/12/2026):
@@ -136,6 +138,8 @@ Cambio (09/12/2026): las fotos se guardan en una unidad compartida del Drive del
 
 ## Bloque 7. Cambiar la paquetería de una entrega antes de cerrarla
 
+> Las funciones de este bloque se quitaron en el Bloque 10: la pantalla actual sube la entrega completa con `appSubirEntrega` (Bloque 8).
+
 **Estado:** Publicado (09/12/2026): servidor en Apps Script (nueva versión) y pantalla en GitHub Pages.
 
 Pedido de Francisco: poder cambiar la paquetería antes de cerrar (por ejemplo, si se tocó la equivocada).
@@ -188,3 +192,25 @@ Pedido de Francisco: probar con un APK llamado RetornosMX, con el logo de Bringg
 - [x] APK 1.0.1 (guía desde el código 2D) instalado encima del 1.0.0 sin perder lo guardado (09/12/2026). Servidor publicado con el mismo arreglo (`Código.gs` e `Index.html`, revisados iguales al repositorio).
 - [ ] Probar el lector en modo Broadcast.
 - [ ] Antes de usarlo en producción: firma fija del APK (llave guardada como secreto en GitHub). Hoy es un APK de prueba (firma de depuración): para actualizarlo con otra firma hay que desinstalarlo, y eso borra lo guardado en el teléfono, así que primero se sube la entrega pendiente.
+
+## Bloque 10. Depuración del código y de los datos del flujo anterior
+
+**Estado:** Hecho en el repositorio (10/12/2026). Falta publicarlo y ejecutar `depurarDatosViejos()` una vez desde el editor.
+
+Pedido de Francisco: optimizar el código y depurar la data vieja que no usa el sistema nuevo (revisión de código del 09/12/2026).
+
+- [x] `API_PERMITIDAS` solo deja las 4 funciones que usa la pantalla: `appInicio`, `appActualizar`, `appPendientes` y `appSubirEntrega`. Se quitaron `appEscanear`, `appResumen`, `appSinRack`, `appCerrarBolsa`, los duplicados una por una, abrir/cerrar/reabrir/cambiar entregas y la foto por separado (~400 líneas). Prueba: `API doPost: código, solo las 4 funciones…`.
+- [x] `appActualizar` solo cambia destinatario y paquetería (rack, tipo y bolsa ya no se usan); el cambio de destinatario queda en Bitácora.
+- [x] Propiedades del script: `limpiarEntregas` borra las entregas de más de 45 días en cualquier estado, con su clave `SUBIDA_<rid>`, y las claves `SUBIDA_` sin entrega. Antes solo borraba las cerradas y las `SUBIDA_` crecían sin límite (~500 KB máximo).
+- [x] Un reintento cuya entrega ya se borró de Propiedades ya no truena: se vuelve a crear con el mismo ID y sus filas se reconocen por el `rid`.
+- [x] `depurarDatosViejos()` (solo desde el editor): borra las entregas "Abierta" del flujo anterior y lo viejo de Propiedades; queda en Bitácora.
+- [x] Disparador "al editar" (`registrarEscaneo`, del sistema Eyoyo): ya no toca la guía (B) ni la fecha (A), ni cambia el Origen. Solo aprende la paquetería corregida a mano en C (ahora también queda en Bitácora) y refresca el modelo si se editan Catálogo, Referencias o Reglas. Era el único código que podía borrar la columna A.
+- [x] Quitadas la migración del Eyoyo (`actualizarRegistro`, `activarMejoras`, `instalarEscaneo`), `planDuplicados` y `siguienteId`.
+- [x] `appInicio` ya no lee las entregas abiertas; manda solo las claves de los últimos 90 días (y las filas sin fecha). El servidor sigue revisando duplicados contra todo Registro al subir.
+- [x] Modelo ML: los "ejemplos similares" se cuentan una vez al entrenar (antes se recorrían todos en cada predicción) y la sugerencia reutiliza el cálculo de `identificar`. Prueba: predice igual que antes.
+- [x] Un duplicado dentro de la misma subida muestra la fecha del original como `dd/MM/yyyy` (antes "Wed Dec 09").
+- [x] Duplicados de una subida en una sola escritura.
+- [x] Pantalla: borra del teléfono las claves del flujo anterior (`entrega`, `fotoPendiente`, `rack`, `tipo`).
+- [ ] Publicar (`Código.gs`, `App.gs`, `Entregas.gs`, `Index.html`), ejecutar `depurarDatosViejos()` y revisar su resultado en el registro de ejecución.
+- [ ] Sin cambiar: la subida sigue leyendo las 22 columnas de Registro dentro del bloqueo, porque el reintento las necesita para responder. Revisar cuando Registro pase de ~20 000 filas.
+

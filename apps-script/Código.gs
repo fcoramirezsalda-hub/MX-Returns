@@ -1,37 +1,15 @@
 const RETORNOS_ID='1v-YFaNsZ4bZ4uCAnd32RuSVT7ZiJIHSBHSa78MIgYOA';
 const OPCIONES=['FedEx','Estafeta','PaqueteExpress','J&T','iMile','DHL','Correos de Mexico','Castores','Afimex','UPS','Cliente / RMA','Por identificar'];
-const CACHE_MODELO='RETORNOS_ML_V4';
+const CACHE_MODELO='RETORNOS_ML_V5';
 // Columnas de Registro (1 = A). D, G, I y P son fórmulas: el script nunca escribe en ellas.
 // rid (T): identificador de la lectura que mandó el teléfono; evita filas repetidas en un reintento.
 // entrega (U): ID de la entrega (E-000001) a la que pertenece el paquete. llego (V): paquetería de la entrega o "Cliente / RMA · nombre".
 const COL={fecha:1,guia:2,paqueteria:3,operador:5,observaciones:6,metodo:8,rack:10,id:11,destinatario:12,tipo:13,bolsa:14,lectura:15,confianza:17,estado:18,origen:19,rid:20,entrega:21,llego:22};
 // Etiqueta interna de Shipping Lot ("SF" + 7 dígitos). No es guía de paquetería.
 const ETIQUETA_SF=/^SF\d{7}$/;
-const METODOS_MANUALES=/^(Selecci[oó]n manual|Confirmaci[oó]n manual|Correcci[oó]n)/i;
 // Código FedEx de 34 dígitos: 20 dígitos (empiecen con 10, 05 u otros), 00 y el rastreo de 12 dígitos.
 const FDX1D=/^(?:\d{20}00\d{12}|96\d{32})$/;
 
-function activarMejoras(){
- soloEditor();invalidarModelo();actualizarRegistro();reentrenarModelo();
-}
-function actualizarRegistro(){
- soloEditor();
- const libro=SpreadsheetApp.openById(RETORNOS_ID),lock=LockService.getScriptLock();lock.waitLock(30000);
- try{
-  const h=libro.getSheetByName('Registro'),n=ultimaFilaGuia(h)-1;
-  const filas=n>0?h.getRange(2,1,n,8).getValues():[],guias=n>0?h.getRange(2,2,n,1).getDisplayValues():[];
-  if(h.getRange('C2').getFormula())h.getRange('C2').clearContent();
-  h.getRange('H2:H').clearDataValidations();h.getRange('H1').setValue('Método de identificación');
-  const datos=cargarDatos(libro);
-  filas.forEach((f,i)=>{if(!guias[i][0])return;
-   const manual=OPCIONES.slice(0,-1).includes(f[7])?f[7]:(METODOS_MANUALES.test(f[7])?f[2]:'');
-   const r=manual?{carrier:manual,metodo:f[7]||'Selección manual'}:identificar(guias[i][0],datos);
-   h.getRange(i+2,COL.paqueteria).setValue(r.carrier);h.getRange(i+2,COL.metodo).setValue(r.metodo);
-   const e=estadoDe(r);h.getRange(i+2,COL.confianza,1,2).setValues([[e.confianza,e.estado]]);
-  });
-  SpreadsheetApp.flush();console.log('Registro actualizado: '+filas.length+' filas; fechas conservadas.');
- }finally{lock.releaseLock();}
-}
 function normalizar(v){return String(guiaDe2D(v)||'').replace(/^\]C1/i,'').replace(/[\s\x00-\x1f\x7f]/g,'').toUpperCase();}
 // El láser a veces lee el código 2D grande de la etiqueta (formato "[)>", con dirección, peso, etc.) en vez del
 // código de barras. De ahí se saca la guía: FedEx trae el código de 34 cifras en el campo 31Z; UPS trae 1Z…;
@@ -98,8 +76,9 @@ function identificar(raw,d){
  if(a.length)return resolver(a,'Formato de guía');
  const ml=d.modelo?predecirML(g,d.modelo):null;
  if(ml&&ml.aceptar&&d.metricas.aceptados>=5&&d.metricas.precision>=0.95)
-  return {carrier:ml.carrier,metodo:'ML Naive Bayes; puntaje '+(ml.puntaje*100).toFixed(1)+'%; '+ml.soporte+' ejemplos similares',puntaje:ml.puntaje};
- return {carrier:'Por identificar',metodo:ml?'ML sin evidencia suficiente; seleccione en C':'Sin coincidencia segura: seleccione en C'};
+  return {carrier:ml.carrier,metodo:'ML Naive Bayes; puntaje '+(ml.puntaje*100).toFixed(1)+'%; '+ml.soporte+' ejemplos similares',puntaje:ml.puntaje,ml};
+ // ml: el resultado del modelo, para no volver a calcularlo al sugerir la paquetería.
+ return {carrier:'Por identificar',metodo:ml?'ML sin evidencia suficiente; seleccione en C':'Sin coincidencia segura: seleccione en C',ml};
 }
 // Confirmado: catálogo, referencia, código o regla. Inferido: ML (pendiente de revisión). Pendiente: sin paquetería.
 function estadoDe(r){
@@ -127,58 +106,39 @@ function aprender(libro,guia,carrier){
  else h.getRange(h.getLastRow()+1,1,1,2).setNumberFormat('@').setValues([[clave,carrier]]);
  SpreadsheetApp.flush();invalidarModelo();
 }
+// Disparador "al editar" de la hoja (instalado desde el sistema anterior; se conserva con este nombre).
+// Solo hace dos cosas: si se editan Catálogo, Referencias o Reglas, refresca el modelo; si alguien corrige a
+// mano la paquetería (columna C) de Registro, la aprende. Ya no toca la guía (B) ni la fecha (A): las filas
+// las escribe solo appSubirEntrega.
 function registrarEscaneo(e){
  if(!e||!e.range||!e.source||e.source.getId()!==RETORNOS_ID)return;
  const h=e.range.getSheet();
  if(['Catálogo de guías','Referencia BrinGO','Referencia Process','Reglas'].includes(h.getName())){invalidarModelo();return;}
- if(h.getName()!=='Registro'||e.range.getLastRow()<2||e.range.getColumn()>3||e.range.getLastColumn()<2)return;
+ if(h.getName()!=='Registro'||e.range.getLastRow()<2||e.range.getColumn()>COL.paqueteria||e.range.getLastColumn()<COL.paqueteria)return;
  const lock=LockService.getScriptLock();lock.waitLock(30000);
+ let aprendidas=0;
  try{
-  const inicio=Math.max(2,e.range.getRow()),n=e.range.getLastRow()-inicio+1,guias=h.getRange(inicio,2,n,1).getDisplayValues();
-  const editaB=e.range.getColumn()<=2&&e.range.getLastColumn()>=2,d=cargarDatos(e.source);
- const planes=editaB?planDuplicados(h.getRange(2,2,h.getMaxRows()-1,1).getDisplayValues().map(r=>r[0]),inicio,guias.map(r=>r[0]),e.oldValue):[];
- let rechazados=0,aprendidas=0;
-  guias.forEach((r,i)=>{
-   const fila=inicio+i,g=r[0];
-   if(editaB){
-    if(planes[i].rechazar){
-     rechazados++;const p=planes[i];h.getRange(fila,2).setValue(p.restaurar);
-     if(!p.restaurar){h.getRange(fila,1).clearContent();h.getRange(fila,3).clearContent();h.getRange(fila,8).clearContent();}
-     e.source.toast('Guía repetida: ya existe en la fila '+p.original+'. No se registró otra vez.','Escaneo duplicado',8);return;
-    }
-    const fecha=h.getRange(fila,1);if(!g){fecha.clearContent();h.getRange(fila,3).clearContent();h.getRange(fila,8).clearContent();return;}
-    if(!fecha.getValue())fecha.setValue(new Date()).setNumberFormat('dd/MM/yyyy HH:mm:ss');
-    const res=identificar(g,d),est=estadoDe(res);h.getRange(fila,3).setValue(res.carrier);h.getRange(fila,8).setValue(res.metodo);
-    if(!h.getRange(fila,COL.id).getValue())h.getRange(fila,COL.id).setValue(siguienteId(h));
-    h.getRange(fila,COL.confianza,1,3).setValues([[est.confianza,est.estado,'Eyoyo']]);
-   }else{
-    const carrier=h.getRange(fila,3).getDisplayValue();
-    if(g&&OPCIONES.slice(0,-1).includes(carrier)){
-     const formato=paqueteriasPorFormato(g,d);
-     if(formato.length&&!formato.includes(carrier)){
-      // No se aprende una etiqueta que contradice el formato hasta confirmarla en la app.
-      h.getRange(fila,8).setValue('Selección en conflicto con formato '+formato.join('/')+': confirmar en la app');
-      h.getRange(fila,COL.estado).setValue('Conflicto');
-      registrarBitacora(e.source,h.getRange(fila,COL.id).getDisplayValue(),g,'Paquetería',e.oldValue||'',carrier,'','Selección en hoja contradice formato '+formato.join('/'));
-      e.source.toast('La guía tiene formato de '+formato.join('/')+'. Confirme la selección en la app antes de usarla para entrenar.','Revisar paquetería',10);
-      return;
-     }
-     aprender(e.source,g,carrier);aprendidas++;h.getRange(fila,8).setValue('Selección manual');
-     h.getRange(fila,COL.confianza,1,2).setValues([[1,'Confirmado']]);
-    }
-    else if(g){h.getRange(fila,8).setValue('Pendiente de selección en C');h.getRange(fila,COL.estado).setValue('Pendiente');}
+  const inicio=Math.max(2,e.range.getRow()),n=e.range.getLastRow()-inicio+1;
+  const filas=h.getRange(inicio,COL.guia,n,2).getDisplayValues(),d=cargarDatos(e.source);
+  filas.forEach(([g,carrier],i)=>{
+   const fila=inicio+i;
+   if(!g)return;
+   if(!OPCIONES.slice(0,-1).includes(carrier)){h.getRange(fila,COL.metodo).setValue('Pendiente de selección en C');h.getRange(fila,COL.estado).setValue('Pendiente');return;}
+   const formato=paqueteriasPorFormato(g,d),id=h.getRange(fila,COL.id).getDisplayValue();
+   if(formato.length&&!formato.includes(carrier)){
+    // No se aprende una etiqueta que contradice el formato hasta confirmarla en la app.
+    h.getRange(fila,COL.metodo).setValue('Selección en conflicto con formato '+formato.join('/')+': confirmar en la app');
+    h.getRange(fila,COL.estado).setValue('Conflicto');
+    registrarBitacora(e.source,id,g,'Paquetería',e.oldValue||'',carrier,'','Selección en hoja contradice formato '+formato.join('/'));
+    e.source.toast('La guía tiene formato de '+formato.join('/')+'. Confirme la selección en la app antes de usarla para entrenar.','Revisar paquetería',10);
+    return;
    }
+   aprender(e.source,g,carrier);aprendidas++;h.getRange(fila,COL.metodo).setValue('Selección manual');
+   h.getRange(fila,COL.confianza,1,2).setValues([[1,'Confirmado']]);
+   registrarBitacora(e.source,id,g,'Paquetería',e.oldValue||'',carrier,'','Corrección a mano en la hoja');
   });
-  if(!editaB&&aprendidas)programarReentreno();
   SpreadsheetApp.flush();
-  console.log('Edición procesada; duplicados rechazados: '+rechazados);
- }finally{lock.releaseLock();}
-}
-function instalarEscaneo(){
- soloEditor();
- if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='registrarEscaneo'&&t.getTriggerSourceId()===RETORNOS_ID))
-  ScriptApp.newTrigger('registrarEscaneo').forSpreadsheet(RETORNOS_ID).onEdit().create();
- actualizarRegistro();
+ }finally{lock.releaseLock();if(aprendidas)programarReentreno();}
 }
 
 function invalidarModelo(){CacheService.getScriptCache().remove(CACHE_MODELO);}
@@ -236,12 +196,17 @@ function rasgosML(g) {
     g.slice(0,2),g.slice(0,3),g.slice(0,4),
     (g.match(/^[A-Z]+/)||[''])[0],(g.match(/[A-Z]+$/)||[''])[0]];
 }
+// vecinos: cuántas guías de cada paquetería tienen el mismo inicio (3 caracteres) y la misma forma (largo y
+// letras/dígitos). Se calcula una vez al entrenar en vez de recorrer todos los ejemplos en cada predicción.
+const vecinoML=(g,r)=>g.slice(0,3)+'|'+r[1];
 function entrenarML(ejemplos) {
-  const m={clases:{},vocab:[],ejemplos:ejemplos};
+  const m={clases:{},vocab:[],ejemplos:ejemplos,vecinos:{}};
   ejemplos.forEach(([g,c])=>{
     if(!m.clases[c])m.clases[c]={n:0,f:[]};const k=m.clases[c];k.n++;
-    rasgosML(g).forEach((v,i)=>{if(!k.f[i])k.f[i]={};k.f[i][v]=(k.f[i][v]||0)+1;
+    const r=rasgosML(g);
+    r.forEach((v,i)=>{if(!k.f[i])k.f[i]={};k.f[i][v]=(k.f[i][v]||0)+1;
       if(!m.vocab[i])m.vocab[i]={};m.vocab[i][v]=true;});
+    const v=m.vecinos[vecinoML(g,r)]=m.vecinos[vecinoML(g,r)]||{};v[c]=(v[c]||0)+1;
   });return m;
 }
 function predecirML(g,m) {
@@ -252,9 +217,9 @@ function predecirML(g,m) {
   }).sort((a,b)=>b.score-a.score);
   if(!scores.length)return {carrier:'Por identificar',aceptar:false,puntaje:0,soporte:0};
   const best=scores[0],sum=scores.reduce((s,r)=>s+Math.exp(r.score-best.score),0);
-  const cercanos=m.ejemplos.filter(([x])=>x.length===g.length&&x.slice(0,3)===g.slice(0,3)&&rasgosML(x)[1]===f[1]);
-  const soporte=cercanos.filter(r=>r[1]===best.carrier).length;
-  const conflicto=cercanos.some(r=>r[1]!==best.carrier),puntaje=1/sum;
+  const cercanos=(m.vecinos||{})[vecinoML(g,f)]||{};
+  const soporte=cercanos[best.carrier]||0;
+  const conflicto=Object.keys(cercanos).some(c=>c!==best.carrier&&cercanos[c]>0),puntaje=1/sum;
   return {carrier:best.carrier,puntaje,soporte,aceptar:puntaje>=0.98&&soporte>=3&&!conflicto};
 }
 function evaluarML(ejemplos) {
@@ -279,14 +244,6 @@ function llaveDuplicado(raw) {
   }
   return g;
 }
-function planDuplicados(actuales,inicio,guias,oldValue) {
-  const fin=inicio+guias.length,seen={},resultado=[];
-  actuales.forEach((raw,i)=>{const row=i+2;if(row>=inicio&&row<fin)return;const k=llaveDuplicado(raw);if(k&&!seen[k])seen[k]=row;});
-  guias.forEach((raw,i)=>{const row=inicio+i,k=llaveDuplicado(raw);
-    if(k&&seen[k])resultado.push({fila:row,rechazar:true,original:seen[k],restaurar:guias.length===1&&oldValue!==undefined?oldValue:''});
-    else{if(k)seen[k]=row;resultado.push({fila:row,rechazar:false});}
-  });return resultado;
-}
 
 // ---- Utilidades compartidas con la app ----
 // Hojas de cálculo toma como fórmula un texto que empieza con = + - @ (ej. "-llegó dos veces" → #ERROR!).
@@ -304,14 +261,6 @@ function ultimaFilaGuia(h){
  const v=h.getRange(2,COL.guia,n,1).getDisplayValues();
  for(let i=v.length-1;i>=0;i--)if(v[i][0])return i+2;
  return 1;
-}
-// Siguiente ID R-000001. Llamar siempre dentro del bloqueo del script.
-// Se guarda el último ID entregado para no repetir el de un registro borrado.
-function siguienteId(h){
- const n=h.getMaxRows()-1,props=PropertiesService.getScriptProperties();let max=Number(props.getProperty('ULTIMO_ID')||0);
- h.getRange(2,COL.id,n,1).getDisplayValues().forEach(r=>{const m=/^R-(\d+)$/.exec(r[0]);if(m)max=Math.max(max,Number(m[1]));});
- props.setProperty('ULTIMO_ID',String(max+1));
- return 'R-'+String(max+1).padStart(6,'0');
 }
 function registrarBitacora(libro,id,guia,campo,anterior,nuevo,operador,motivo){
  const h=libro.getSheetByName('Bitácora');if(!h)return;

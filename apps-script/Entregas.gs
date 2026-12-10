@@ -1,10 +1,11 @@
 // ---- Entregas: lo que trae un chofer (o un cliente) de una vez ----
 // No hay pestaña de entregas: cada paquete guarda en Registro su entrega (U) y con qué llegó (V).
-// El estado de cada entrega (abierta o cerrada) se guarda en Propiedades del script como ENTREGA_<id>.
-// Abrir, cerrar y reabrir quedan en Bitácora. El conteo lo calcula siempre el servidor desde Registro.
+// El estado de cada entrega se guarda en Propiedades del script como ENTREGA_<id>; la subida (appSubirEntrega)
+// la crea y la cierra de una vez, y queda en Bitácora. El conteo lo calcula siempre el servidor desde Registro.
 const PREFIJO_ENTREGA='ENTREGA_';
-// Las entregas cerradas hace más de estos días se borran de Propiedades (siguen en Registro y Bitácora).
-const DIAS_ENTREGA_CERRADA=45;
+// Las entregas de hace más de estos días se borran de Propiedades, con su clave SUBIDA_<rid>
+// (siguen en Registro y Bitácora). Así Propiedades no llega a su límite (~500 KB).
+const DIAS_ENTREGA=45,PREFIJO_SUBIDA='SUBIDA_';
 
 function leerEntregaProp(id){
  if(!/^E-\d{6}$/.test(String(id||'')))return null;
@@ -17,9 +18,35 @@ function todasLasEntregas(){
  Object.keys(p).forEach(k=>{if(k.indexOf(PREFIJO_ENTREGA)===0)try{out.push(JSON.parse(p[k]));}catch(err){}});
  return out.sort((a,b)=>a.id<b.id?-1:1);
 }
+// Llamar dentro del bloqueo. Borra las entregas viejas (cualquier estado) y las claves SUBIDA_ sin entrega.
 function limpiarEntregas(){
- const props=PropertiesService.getScriptProperties(),limite=Date.now()-DIAS_ENTREGA_CERRADA*864e5;
- todasLasEntregas().forEach(e=>{if(e.estado==='Cerrada'&&e.cierre&&new Date(e.cierre).getTime()<limite)props.deleteProperty(PREFIJO_ENTREGA+e.id);});
+ const props=PropertiesService.getScriptProperties(),p=props.getProperties(),limite=Date.now()-DIAS_ENTREGA*864e5;
+ let borradas=0;
+ Object.keys(p).forEach(k=>{
+  if(k.indexOf(PREFIJO_ENTREGA)!==0)return;
+  let e=null;try{e=JSON.parse(p[k]);}catch(err){}
+  const t=e?new Date(e.cierre||e.apertura||0).getTime():0;
+  if(t>=limite)return;
+  props.deleteProperty(k);delete p[k];borradas++;
+  if(e&&e.rid){props.deleteProperty(PREFIJO_SUBIDA+e.rid);delete p[PREFIJO_SUBIDA+e.rid];}
+ });
+ Object.keys(p).forEach(k=>{if(k.indexOf(PREFIJO_SUBIDA)===0&&!((PREFIJO_ENTREGA+p[k]) in p)){props.deleteProperty(k);borradas++;}});
+ return borradas;
+}
+// Una vez, desde el editor: borra de Propiedades lo que dejó el flujo anterior (entregas "Abierta" que ya no
+// se pueden cerrar porque la pantalla nueva no las usa) y lo viejo. Sus paquetes siguen en Registro.
+function depurarDatosViejos(){
+ soloEditor();
+ const libro=libroRetornos(),props=PropertiesService.getScriptProperties(),lock=LockService.getScriptLock();lock.waitLock(30000);
+ try{
+  const abiertas=todasLasEntregas().filter(e=>e.estado==='Abierta');
+  abiertas.forEach(e=>{props.deleteProperty(PREFIJO_ENTREGA+e.id);
+   registrarBitacora(libro,e.id,'','Entrega','Abierta','Borrada de Propiedades','depurarDatosViejos','Entrega del flujo anterior sin cerrar; sus paquetes siguen en Registro');});
+  const otras=limpiarEntregas();
+  const msg='Entregas abiertas del flujo anterior borradas: '+abiertas.length+(abiertas.length?' ('+abiertas.map(e=>e.id).join(', ')+')':'')+
+   '. Entregas viejas y claves de subida borradas: '+otras+'. Claves que quedan en Propiedades: '+Object.keys(props.getProperties()).length+'.';
+  console.log(msg);return msg;
+ }finally{lock.releaseLock();}
 }
 // Siguiente ID E-000001. Llamar dentro del bloqueo. No se reutiliza aunque se borre la entrega.
 function siguienteEntrega(){
@@ -54,95 +81,6 @@ function textoConteo(c){
  return 'Total '+c.total+' ('+DESTINATARIOS.map(d=>d+' '+c[d]).join(', ')+(c.sinDestinatario?', sin destinatario '+c.sinDestinatario:'')+')';
 }
 
-// ---- API ----
-// paqueteria: una de OPCIONES (incluye "Cliente / RMA"). entrego: nombre opcional de quien lo trajo.
-function appAbrirEntrega(operador,paqueteria,entrego){
- if(!OPCIONES.slice(0,-1).includes(paqueteria))return {ok:false,error:'Paquetería no válida'};
- if(!String(operador||'').trim())return {ok:false,error:'Falta el operador'};
- const libro=libroRetornos(),lock=LockService.getScriptLock();lock.waitLock(30000);
- try{
-  limpiarEntregas();
-  // En Propiedades se guarda el texto limpio; textoSeguro se aplica al escribirlo en la hoja.
-  const e={id:siguienteEntrega(),operador:textoLimpio(operador),paqueteria,entrego:textoLimpio(entrego||''),estado:'Abierta',
-   apertura:new Date().toISOString(),cierre:'',declarado:'',diferencia:''};
-  guardarEntregaProp(e);
-  registrarBitacora(libro,e.id,'','Entrega','','Abierta',operador,llegoCon(e));
-  return Object.assign({ok:true},vistaEntrega(e,contarEntrega([],e.id)));
- }finally{lock.releaseLock();}
-}
-function appEntrega(id){
- const e=leerEntregaProp(id);if(!e)return {ok:false,error:'No existe la entrega '+id};
- return Object.assign({ok:true},vistaEntrega(e,conteoEntrega(libroRetornos(),id)));
-}
-// Para retomar una entrega abierta después de recargar la página o cambiar de teléfono.
-function appEntregasAbiertas(){
- return todasLasEntregas().filter(e=>e.estado==='Abierta').map(e=>({id:e.id,operador:e.operador,paqueteria:e.paqueteria,entrego:e.entrego,apertura:horaMx(e.apertura)}));
-}
-// El total de la entrega es el que cuenta el sistema. sinGuardar: lecturas que la pantalla aún no guarda (debe ser 0).
-// declarado (opcional, la pantalla no lo manda hoy): si llega y no coincide con lo escaneado, responde la diferencia
-// y solo cierra con forzar=true.
-function appCerrarEntrega(id,declarado,sinGuardar,operador,forzar){
- if(Number(sinGuardar)!==0||sinGuardar===null||sinGuardar===''||sinGuardar===undefined)
-  return {ok:false,error:'Hay lecturas sin guardar en el teléfono. Espera a que se guarden o quítalas antes de cerrar.'};
- const conDeclarado=!(declarado===null||declarado===undefined||declarado===''),n=conDeclarado?Number(declarado):'';
- if(conDeclarado&&(!Number.isInteger(n)||n<0))return {ok:false,error:'El total declarado no es válido'};
- const libro=libroRetornos(),lock=LockService.getScriptLock();lock.waitLock(30000);
- try{
-  const e=leerEntregaProp(id);if(!e)return {ok:false,error:'No existe la entrega '+id};
-  const conteo=conteoEntrega(libro,id);
-  // Un reintento del cierre (se perdió la respuesta) devuelve el cierre ya hecho.
-  if(e.estado==='Cerrada')return Object.assign({ok:true,yaCerrada:true},vistaEntrega(e,conteo));
-  const diferencia=conDeclarado?n-conteo.total:'';
-  if(conDeclarado&&diferencia!==0&&!forzar)return {ok:false,diferencia,declarado:n,conteo,id};
-  Object.assign(e,{estado:'Cerrada',cierre:new Date().toISOString(),declarado:n,diferencia,cerro:textoLimpio(operador||'')});
-  guardarEntregaProp(e);
-  registrarBitacora(libro,id,'','Entrega','Abierta','Cerrada',operador,
-   textoConteo(conteo)+(conDeclarado?'; declarado '+n+(diferencia?', diferencia '+diferencia+' confirmada':''):''));
-  return Object.assign({ok:true},vistaEntrega(e,conteo));
- }finally{lock.releaseLock();}
-}
-function appReabrirEntrega(id,operador,motivo){
- const libro=libroRetornos(),lock=LockService.getScriptLock();lock.waitLock(30000);
- try{
-  const e=leerEntregaProp(id);if(!e)return {ok:false,error:'No existe la entrega '+id};
-  if(e.estado!=='Cerrada')return Object.assign({ok:true},vistaEntrega(e,conteoEntrega(libro,id)));
-  Object.assign(e,{estado:'Abierta',cierre:'',declarado:'',diferencia:'',cerro:''});
-  guardarEntregaProp(e);
-  registrarBitacora(libro,id,'','Entrega','Cerrada','Abierta',operador,motivo||'Reabierta');
-  return Object.assign({ok:true},vistaEntrega(e,conteoEntrega(libro,id)));
- }finally{lock.releaseLock();}
-}
-
-// Cambiar la paquetería (o el nombre del cliente) de una entrega ABIERTA, por ejemplo si se tocó la equivocada.
-// Actualiza la columna V ("Llegó con") de los paquetes ya escaneados de esa entrega; la columna C (paquetería
-// de la guía) no cambia. Queda en Bitácora. Una entrega cerrada no se cambia: primero se reabre.
-function appCambiarPaqueteria(id,paqueteria,entrego,operador){
- if(!OPCIONES.slice(0,-1).includes(paqueteria))return {ok:false,error:'Paquetería no válida'};
- const libro=libroRetornos(),lock=LockService.getScriptLock();lock.waitLock(30000);
- try{
-  const e=leerEntregaProp(id);if(!e)return {ok:false,error:'No existe la entrega '+id};
-  if(e.estado!=='Abierta')return {ok:false,error:'La entrega '+id+' ya está cerrada'};
-  const nuevoEntrego=paqueteria==='Cliente / RMA'?textoLimpio(entrego||''):'';
-  const antes=llegoCon(e);
-  if(e.paqueteria===paqueteria&&(e.entrego||'')===nuevoEntrego)return Object.assign({ok:true},vistaEntrega(e,conteoEntrega(libro,id)));
-  e.paqueteria=paqueteria;e.entrego=nuevoEntrego;guardarEntregaProp(e);
-  // Columna V de los paquetes de esta entrega: se escribe por tramos seguidos para no tocar otras filas.
-  const h=libro.getSheetByName('Registro'),u=ultimaFilaGuia(h);
-  if(u>=2){
-   const ents=h.getRange(2,COL.entrega,u-1,1).getDisplayValues(),valor=textoSeguro(llegoCon(e));
-   let i=0;
-   while(i<ents.length){
-    if(ents[i][0]!==id){i++;continue;}
-    let j=i;while(j<ents.length&&ents[j][0]===id)j++;
-    h.getRange(i+2,COL.llego,j-i,1).setValues(Array.from({length:j-i},()=>[valor]));
-    i=j;
-   }
-  }
-  registrarBitacora(libro,id,'','Paquetería de la entrega',antes,llegoCon(e),operador,'Cambio antes de cerrar');
-  return Object.assign({ok:true},vistaEntrega(e,conteoEntrega(libro,id)));
- }finally{lock.releaseLock();}
-}
-
 // ---- Foto de los paquetes recibidos (último paso de una entrega de paquetería) ----
 // La carpeta de Drive se guarda en Propiedades del script (CARPETA_FOTOS), no en el código:
 // el repositorio es público y las fotos muestran guías reales.
@@ -160,42 +98,6 @@ function configurarFotos(idCarpeta){
 function nombreFoto(e,fecha,ext){
  return Utilities.formatDate(fecha,'America/Mexico_City','yyyy-MM-dd HH-mm')+' '+String(e.paqueteria).replace(/[\\/:*?"<>|]/g,'-')+' '+e.id+'.'+ext;
 }
-// base64: la foto (con o sin "data:image/jpeg;base64,"). rid: identificador de este envío; un reintento no duplica la foto.
-function appFotoEntrega(id,base64,tipo,rid,operador){
- const e0=leerEntregaProp(id);if(!e0)return {ok:false,error:'No existe la entrega '+id};
- if(!/^image\/(jpeg|png)$/.test(String(tipo||'')))return {ok:false,error:'La foto debe ser JPG o PNG'};
- const b=String(base64||'').replace(/^data:[^,]*,/,'');
- if(!b||b.length>FOTO_MAX_BASE64||!/^[A-Za-z0-9+/]+={0,2}$/.test(b))return {ok:false,error:'La foto no es válida o es demasiado grande'};
- const r=/^[A-Za-z0-9][A-Za-z0-9-]{7,39}$/.test(String(rid||''))?String(rid):'';
- // Una sola foto por entrega: si ya hay una (reintento o segundo teléfono), se devuelve esa y no se sube otra.
- const ya=f=>(f.fotos||[])[0];
- if(ya(e0)){const f=ya(e0);return {ok:true,id,nombre:f.nombre,url:f.url,reintento:true};}
- const carpeta=PropertiesService.getScriptProperties().getProperty('CARPETA_FOTOS');
- if(!carpeta)return {ok:false,error:'Falta configurar la carpeta de fotos (configurarFotos en el editor de Apps Script).'};
- // Subir a Drive tarda; se hace fuera del bloqueo para no detener los escaneos de otros teléfonos.
- const nombre=nombreFoto(e0,new Date(),tipo==='image/png'?'png':'jpg');
- const archivo=DriveApp.getFolderById(carpeta).createFile(Utilities.newBlob(Utilities.base64Decode(b),tipo,nombre));
- const libro=libroRetornos(),lock=LockService.getScriptLock();lock.waitLock(30000);
- try{
-  const e=leerEntregaProp(id);
-  // Otro teléfono subió la foto mientras esta subía: se tira la segunda y se devuelve la primera.
-  if(ya(e)){archivo.setTrashed(true);const f=ya(e);return {ok:true,id,nombre:f.nombre,url:f.url,reintento:true};}
-  e.fotos=[{rid:r,nombre,url:archivo.getUrl()}];delete e.sinFoto;
-  guardarEntregaProp(e);
-  registrarBitacora(libro,id,'','Foto','',archivo.getUrl(),operador,nombre);
-  return {ok:true,id,nombre,url:archivo.getUrl()};
- }finally{lock.releaseLock();}
-}
-// Si no se puede tomar la foto (cámara dañada, etc.), queda anotado en Bitácora.
-function appSinFotoEntrega(id,operador,motivo){
- const libro=libroRetornos(),lock=LockService.getScriptLock();lock.waitLock(30000);
- try{
-  const e=leerEntregaProp(id);if(!e)return {ok:false,error:'No existe la entrega '+id};
-  if(!e.sinFoto){e.sinFoto=true;guardarEntregaProp(e);registrarBitacora(libro,id,'','Foto','','Sin foto',operador,motivo||'');}
-  return {ok:true,id};
- }finally{lock.releaseLock();}
-}
-
 // ---- Bloque 8: la entrega completa se sube de una vez al terminar ----
 // El teléfono junta los escaneos (sin esperar al servidor) y, al terminar, manda en una sola llamada:
 // p = {rid, operador, paqueteria, entrego, inicio, lecturas:[{rid, raw, destinatario, hora}],
@@ -226,12 +128,11 @@ function appSubirEntrega(p){
  // 1) ID de la entrega (bloqueo corto). Un reintento con el mismo rid usa el mismo ID.
  const id=conLock(()=>{
   let x=props.getProperty(claveSubida);
-  if(!x){
-   limpiarEntregas();x=siguienteEntrega();
-   guardarEntregaProp({id:x,operador,paqueteria:p.paqueteria,entrego:p.paqueteria==='Cliente / RMA'?textoLimpio(p.entrego||''):'',
-    estado:'Subiendo',apertura:fechaValida(p.inicio).toISOString(),cierre:'',declarado:'',diferencia:'',rid});
-   props.setProperty(claveSubida,x);
-  }
+  if(!x){limpiarEntregas();x=siguienteEntrega();props.setProperty(claveSubida,x);}
+  // Nueva, o un reintento cuya entrega ya se borró de Propiedades: se (re)crea con el mismo ID. Las filas que ya
+  // se escribieron se reconocen por su rid y cuentan en la misma entrega.
+  if(!leerEntregaProp(x))guardarEntregaProp({id:x,operador,paqueteria:p.paqueteria,entrego:p.paqueteria==='Cliente / RMA'?textoLimpio(p.entrego||''):'',
+   estado:'Subiendo',apertura:fechaValida(p.inicio).toISOString(),cierre:'',declarado:'',diferencia:'',rid});
   return x;
  });
  let e=leerEntregaProp(id);
@@ -254,7 +155,10 @@ function appSubirEntrega(p){
   if(!g||ETIQUETA_SF.test(g))return null;
   const res=identificar(g,d),est=estadoDe(res);
   let sugerencia='';
-  if(est.estado!=='Confirmado'&&d.modelo){const ml=predecirML(g,d.modelo);if(ml&&ml.puntaje>=0.5&&ml.carrier!=='Por identificar')sugerencia=ml.carrier;}
+  if(est.estado!=='Confirmado'&&d.modelo){
+   // identificar ya calculó el modelo para esta guía; solo se recalcula si no llegó hasta ahí.
+   const ml=res.ml!==undefined?res.ml:predecirML(g,d.modelo);
+   if(ml&&ml.puntaje>=0.5&&ml.carrier!=='Por identificar')sugerencia=ml.carrier;}
   return {g,lectura,rid:ridValido(l.rid),destinatario:DESTINATARIOS.includes(l.destinatario)?l.destinatario:'',
    hora:fechaValida(l.hora),res,est,sugerencia,sugerenciaDestino:sugerirDestinatario(g,d),formato:paqueteriasPorFormato(g,d)};
  }).filter(Boolean);
@@ -274,7 +178,7 @@ function appSubirEntrega(p){
    const k=llaveDuplicado(it.g);
    if(k in porClave){
     const i=porClave[k],f=i<filas.length?filas[i]:nuevas[i-filas.length];
-    const original={id:f[COL.id-1],fila:i+2,fecha:String(f[0]).slice(0,10),paqueteria:f[2],entrega:f[COL.entrega-1]};
+    const original={id:f[COL.id-1],fila:i+2,fecha:f[0] instanceof Date?Utilities.formatDate(f[0],'America/Mexico_City','dd/MM/yyyy'):String(f[0]).slice(0,10),paqueteria:f[2],entrega:f[COL.entrega-1]};
     paquetes.push({tipo:'duplicado',guia:it.g,lectura:it.lectura,clave:k,original});dups.push({it,k,original});return;
    }
    max++;const idR='R-'+String(max).padStart(6,'0'),fila=new Array(COL.llego).fill('');
@@ -320,8 +224,12 @@ function appSubirEntrega(p){
   const hd=libro.getSheetByName('Duplicados');
   Object.keys(notas).forEach(k=>{if(!dups.some(x=>x.k===k)&&k in porClave){const i=porClave[k],f=i<filas.length?filas[i]:nuevas[i-filas.length];
    dups.push({it:{g:k,lectura:k},k,original:{id:f[COL.id-1],fila:i+2}});}});
-  if(hd)dups.forEach(x=>hd.appendRow([new Date(),"'"+x.it.lectura,"'"+x.k,x.original.id||'',x.original.fila||'',textoSeguro(operador),
-   textoSeguro(x.k in notas?(notas[x.k]||'Reportado en el teléfono'):'Detectado al subir '+id)]));
+  if(hd&&dups.length){
+   const ahora=new Date(),u0=hd.getLastRow();
+   hd.getRange(u0+1,1,dups.length,7).setValues(dups.map(x=>[ahora,"'"+x.it.lectura,"'"+x.k,x.original.id||'',x.original.fila||'',textoSeguro(operador),
+    textoSeguro(x.k in notas?(notas[x.k]||'Reportado en el teléfono'):'Detectado al subir '+id)]));
+   hd.getRange(u0+1,1,dups.length,1).setNumberFormat('dd/MM/yyyy HH:mm:ss');
+  }
   registrarBitacora(libro,id,'','Entrega','','Cerrada',operador,
    textoConteo(conteo)+'. Subida desde el teléfono: '+lecturas.length+' lecturas, '+nuevas.length+' nuevas'+(dups.length?', '+dups.length+' duplicadas':''));
   if((e.fotos||[]).length)registrarBitacora(libro,id,'','Foto','',e.fotos[0].url,operador,e.fotos[0].nombre);
@@ -352,10 +260,14 @@ function resumenSubida(libro,e,datos,reintento){
  return Object.assign({ok:true,reintento:!!reintento},vistaEntrega(e,datos.conteo),
   {paquetes:datos.paquetes,foto:f?{nombre:f.nombre,url:f.url}:null});
 }
-// Claves de las guías ya registradas: el teléfono marca al instante un paquete que ya llegó antes.
+// Claves de las guías registradas en los últimos DIAS_CLAVES días: el teléfono marca al instante un paquete que
+// ya llegó. Las filas sin fecha también se mandan. El servidor revisa contra todo Registro al subir.
+const DIAS_CLAVES=90;
 function clavesRegistradas(libro){
  const h=libro.getSheetByName('Registro'),u=ultimaFilaGuia(h);
  if(u<2)return [];
- return h.getRange(2,COL.guia,u-1,1).getDisplayValues().map(r=>r[0]?llaveDuplicado(r[0]):'').filter(String);
+ const fechas=h.getRange(2,COL.fecha,u-1,1).getValues(),guias=h.getRange(2,COL.guia,u-1,1).getDisplayValues(),limite=Date.now()-DIAS_CLAVES*864e5;
+ const out=[];
+ guias.forEach((r,i)=>{const f=fechas[i][0];if(r[0]&&!(f instanceof Date&&f.getTime()<limite))out.push(llaveDuplicado(r[0]));});
+ return out;
 }
-
