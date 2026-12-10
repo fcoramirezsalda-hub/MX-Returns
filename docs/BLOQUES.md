@@ -211,6 +211,8 @@ Pedido de Francisco: optimizar el código y depurar la data vieja que no usa el 
 - [x] Un duplicado dentro de la misma subida muestra la fecha del original como `dd/MM/yyyy` (antes "Wed Dec 09").
 - [x] Duplicados de una subida en una sola escritura.
 - [x] Pantalla: borra del teléfono las claves del flujo anterior (`entrega`, `fotoPendiente`, `rack`, `tipo`).
-- [ ] Publicar (`Código.gs`, `App.gs`, `Entregas.gs`, `Index.html`), ejecutar `depurarDatosViejos()` y revisar su resultado en el registro de ejecución.
+- [x] Publicado (09/12/2026): los cuatro archivos desplegados son iguales al repositorio. `depurarDatosViejos()`: 0 entregas abiertas, 0 viejas; quedan 21 claves (configuración y las entregas E-000001 a E-000009, que se borran solas a los 45 días).
+- [x] Hoja corregida: fechas faltantes de E-000007 a E-000009, guías tomadas del 2D (R-000946, R-000947, R-000950, R-000954), R-000962 agregada y 4 guías de Estafeta confirmadas; regla de Estafeta ampliada en Reglas. Todo en Bitácora.
+- [x] APK 1.0.2 reinstalado en el PDA con el QR de descarga y conectado con el QR de configuración (10/12/2026). Funciona con este servidor: solo llama las 4 funciones permitidas.
 - [ ] Sin cambiar: la subida sigue leyendo las 22 columnas de Registro dentro del bloqueo, porque el reintento las necesita para responder. Revisar cuando Registro pase de ~20 000 filas.
 
