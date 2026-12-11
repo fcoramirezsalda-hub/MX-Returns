@@ -215,6 +215,7 @@ Pedido de Francisco: optimizar el código y depurar la data vieja que no usa el 
 - [x] Hoja corregida: fechas faltantes de E-000007 a E-000009, guías tomadas del 2D (R-000946, R-000947, R-000950, R-000954), R-000962 agregada y 4 guías de Estafeta confirmadas; regla de Estafeta ampliada en Reglas. Todo en Bitácora.
 - [x] APK 1.0.2 reinstalado en el PDA con el QR de descarga y conectado con el QR de configuración (10/12/2026). Funciona con este servidor: solo llama las 4 funciones permitidas.
 - [x] PaqueteExpress de una pieza (10/12/2026): la etiqueta trae la guía de 14 y la misma con `001001`; leídas las dos quedaban como dos paquetes (R-000967/R-000969 y R-000964/R-000970). Ahora son el mismo paquete (duplicado) en el servidor y en la pantalla; con varias piezas (`002001`, `002002`) cada pieza sigue siendo un paquete. Hoja corregida: R-000969 y R-000970 quitadas de Registro y anotadas en Duplicados y Bitácora.
+- [x] QR con JSON de la etiqueta (`{"ID":"…","T":"LM"}`): quedaba como guía "Por identificar" (R-000996, que ya era R-000973). Ahora `guiaDe2D` toma la guía del campo ID, en el servidor y en la pantalla. Hoja corregida: R-000996 quitada de Registro, anotada en Duplicados y Bitácora; E-000014 queda en 0 paquetes nuevos.
 - [ ] Publicar `Código.gs` (nueva versión). El APK 1.0.2 no trae el cambio en la pantalla: el duplicado se marca al subir.
 - [ ] Sin cambiar: la subida sigue leyendo las 22 columnas de Registro dentro del bloqueo, porque el reintento las necesita para responder. Revisar cuando Registro pase de ~20 000 filas.
 

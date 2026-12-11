@@ -60,6 +60,16 @@ test('PaqueteExpress de una pieza: la guía de 14 y la misma con 001001 son el m
   assert.notEqual(p1.id, p2.id);
 });
 
+test('QR con JSON ({"ID":…}): se toma la guía del campo ID y se reconoce el duplicado', () => {
+  const e = crearEntorno();
+  const a = registrar(e, '99990000111');
+  const b = registrar(e, '{"ID":"99990000111","T":"LM"}');
+  assert.equal(b.tipo, 'duplicado');
+  assert.equal(b.original.id, a.id);
+  assert.equal(e.ctx.normalizar('{"id":"99990000222","t":"lm"}'), '99990000222');
+  assert.equal(e.ctx.normalizar('{"otro":"x"}'), '{"OTRO":"X"}', 'sin ID se deja igual');
+});
+
 test('appActualizar: null es "sin cambio", cambia el destinatario y no truena sin datos', () => {
   const e = crearEntorno();
   const r = registrar(e, GUIAS.dhl);

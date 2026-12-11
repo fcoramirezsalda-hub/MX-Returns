@@ -18,6 +18,8 @@ function normalizar(v){return String(guiaDe2D(v)||'').replace(/^\]C1/i,'').repla
 // guía va primero. Si no se reconoce, se deja como llegó.
 function guiaDe2D(v){
  const s=String(v||'');
+ // QR con datos de la etiqueta en JSON ({"ID":"…","T":"LM"}): la guía va en "ID".
+ const js=s.match(/^\s*\{[^{}]*"id"\s*:\s*"([0-9A-Z-]+)"[^{}]*\}\s*$/i);if(js)return js[1];
  // Estafeta: campos separados por "|"; el primero es la guía de 22 caracteres (lo demás es dirección, peso, etc.).
  if(s.includes('|')){const g=s.split('|')[0].replace(/[\s\x00-\x1f\x7f]/g,'');if(/^[0-9A-Z]{22}$/i.test(g))return g;}
  if(!/^\s*\[\)>/.test(s))return s;
