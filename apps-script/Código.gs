@@ -9,6 +9,7 @@ const COL={fecha:1,guia:2,paqueteria:3,operador:5,observaciones:6,metodo:8,rack:
 const ETIQUETA_SF=/^SF\d{7}$/;
 // Código FedEx de 34 dígitos: 20 dígitos (empiecen con 10, 05 u otros), 00 y el rastreo de 12 dígitos.
 const FDX1D=/^(?:\d{20}00\d{12}|96\d{32})$/;
+const PQX_UNA_PIEZA=/^[A-Z]{3}[0-9]{2}[A-Z]{2}[0-9A-Z]{7}001001$/;
 
 function normalizar(v){return String(guiaDe2D(v)||'').replace(/^\]C1/i,'').replace(/[\s\x00-\x1f\x7f]/g,'').toUpperCase();}
 // El láser a veces lee el código 2D grande de la etiqueta (formato "[)>", con dirección, peso, etc.) en vez del
@@ -242,6 +243,9 @@ function llaveDuplicado(raw) {
   if(FDX1D.test(g)){
     const t=g.slice(20);return t.startsWith('00')?t.slice(2):t;
   }
+  // PaqueteExpress de una sola pieza: la etiqueta trae la guía de 14 y la misma con "001001" (pieza 1 de 1).
+  // Con varias piezas (002001, 002002…) cada pieza es un paquete distinto y se queda completa.
+  if(PQX_UNA_PIEZA.test(g))return g.slice(0,14);
   return g;
 }
 

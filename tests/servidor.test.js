@@ -44,6 +44,22 @@ test('el código FedEx con otro prefijo y DHL sin la J son el mismo paquete (dup
   assert.equal(registrar(e, GUIAS.dhl.slice(1)).tipo, 'duplicado');
 });
 
+test('PaqueteExpress de una pieza: la guía de 14 y la misma con 001001 son el mismo paquete; varias piezas no', () => {
+  const e = crearEntorno();
+  const a = registrar(e, 'AAA01ZZ0000001');
+  const b = registrar(e, 'AAA01ZZ0000001001001');
+  assert.equal(b.tipo, 'duplicado');
+  assert.equal(b.original.id, a.id);
+  const c = registrar(e, 'BBB02ZZ0000002001001');
+  assert.equal(registrar(e, 'BBB02ZZ0000002').tipo, 'duplicado', 'también al revés');
+  assert.ok(c.id);
+  // Envío de 2 piezas: cada pieza es un paquete.
+  const p1 = registrar(e, 'CCC03ZZ0000003002001');
+  const p2 = registrar(e, 'CCC03ZZ0000003002002');
+  assert.notEqual(p2.tipo, 'duplicado');
+  assert.notEqual(p1.id, p2.id);
+});
+
 test('appActualizar: null es "sin cambio", cambia el destinatario y no truena sin datos', () => {
   const e = crearEntorno();
   const r = registrar(e, GUIAS.dhl);

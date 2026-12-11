@@ -428,6 +428,7 @@ function guiaLocal(raw){let g=guiaDe2D(raw).replace(/^\]C1/i,'').replace(/[\s\x0
 function claveLocal(raw){const g=guiaLocal(raw);
  if(/^JJD/.test(g))return g.slice(1);
  if(/^(?:\d{20}00\d{12}|96\d{32})$/.test(g)){const t=g.slice(20);return t.startsWith('00')?t.slice(2):t;}
+ if(/^[A-Z]{3}[0-9]{2}[A-Z]{2}[0-9A-Z]{7}001001$/.test(g))return g.slice(0,14);
  return g;}
 // Antes de subir: cambiar el destinatario de un paquete o quitarlo (solo en el teléfono).
 function cambiarDestLocal(rid,d){const l=S.lote;if(!l)return;const x=l.lecturas.find(y=>y.rid===rid);if(!x)return;
