@@ -221,7 +221,7 @@ Pedido de Francisco: optimizar el código y depurar la data vieja que no usa el 
 
 ## Bloque 11. Pallets de Shipping Factory y Shipping Lot
 
-**Estado:** Pendiente. Espera la aprobación de Francisco y que exista la hoja compartida (ver Acceso).
+**Estado:** Hecho en el repositorio (12/12/2026; aprobado por Francisco el mismo día). Falta publicar el servidor y configurar la hoja compartida (`README.md`, Publicar, paso 4).
 
 Pedido de Francisco (11/12/2026): los paquetes de Factory y Lot se separan en pallets; el pallet se cierra cuando está lleno y se imprime una etiqueta con QR para que los compañeros de Lot y Factory sepan qué paquetes van en él. Respuestas del 12/12/2026: el QR lo abre cualquiera con cuenta de kinlu; se imprime desde la computadora; no hay número fijo de paquetes por pallet (el operador decide a ojo); aplica a los dos destinos, porque Lot sigue llegando.
 
@@ -235,7 +235,7 @@ Esto cancela "solo se escanea BringGo": Factory y Lot se siguen escaneando, sin 
 4. Página **Etiquetas de pallets** (para la computadora; misma configuración de URL y código que la app): lista pallets abiertos y cerrados, cierra, imprime y reimprime. Imprime la etiqueta (número grande, destino, fecha de cierre, quién lo cerró, total y QR) y la lista de guías (guía, paquetería y fecha de recepción).
 5. El QR abre la hoja compartida en las filas de ese pallet.
 
-**Acceso.** La hoja de retornos es de una cuenta de Gmail y Google no deja compartirla "con todo kinlu". Se usa una hoja aparte, **Pallets Factory y Lot**, creada con la cuenta de kinlu de Francisco: lector para todo kinlu y editor para la cuenta que corre el script. Al cerrar un pallet, sus paquetes se copian juntos (pallet, destino, guía, paquetería, fecha de recepción) y el QR apunta a ese rango. El ID de esa hoja va en Propiedades del script, no en el repositorio.
+**Acceso.** La hoja de retornos es de una cuenta de Gmail y Google no deja compartirla "con todo kinlu". Se usa una hoja aparte, **Retornos Shipping Lot/Factory**, creada con la cuenta de kinlu de Francisco: lector para todo kinlu y editor para la cuenta que corre el script. Al cerrar un pallet, sus paquetes se copian juntos (pallet, destino, guía, paquetería, fecha de recepción) y el QR apunta a ese rango. El ID de esa hoja va en Propiedades del script, no en el repositorio.
 
 **En la hoja de retornos**
 
@@ -244,12 +244,13 @@ Esto cancela "solo se escanea BringGo": Factory y Lot se siguen escaneando, sin 
 
 **Criterios**
 
-- [ ] `appSubirEntrega` asigna el pallet abierto a los paquetes de Factory y Lot, dentro del mismo bloqueo; un reintento con el mismo `rid` no cambia el pallet. Los paquetes de BringGo quedan sin pallet.
-- [ ] `appCerrarPallet` (en `API_PERMITIDAS`) cierra bajo `LockService`, abre el siguiente, copia los paquetes a la hoja compartida y queda en Bitácora. Cerrar dos veces el mismo pallet (reintento) no abre dos pallets nuevos.
-- [ ] Un pallet cerrado no se reabre. Un cambio de destino con `appActualizar` mueve el paquete solo si su pallet sigue abierto; si ya está cerrado, la corrección queda en Bitácora y se marca el pallet para reimprimir la lista.
-- [ ] El PDA no deja cerrar pallets mientras tenga una entrega sin subir.
-- [ ] `appPallets` (en `API_PERMITIDAS`) da los pallets abiertos y cerrados con su total y sus paquetes, para la pantalla y la página de etiquetas.
-- [ ] Página de etiquetas: etiqueta y lista caben en hoja carta; el QR se genera en el navegador, sin mandar datos a otro servicio.
-- [ ] Pruebas en `npm test` (asignación, cierre, reintento, cambio de destino) y en `npm run test:pantalla` (contador y botón Cerrar pallet).
+- [x] `appSubirEntrega` asigna el pallet abierto a los paquetes de Factory y Lot, dentro del mismo bloqueo; un reintento con el mismo `rid` no cambia el pallet. Los paquetes de BringGo quedan sin pallet. Prueba: `pallets: al subir…`.
+- [x] `appCerrarPallet` (en `API_PERMITIDAS`) cierra bajo `LockService`, abre el siguiente, copia los paquetes a la hoja compartida y queda en Bitácora. Cerrar dos veces el mismo pallet (reintento u otro teléfono) responde "ya estaba cerrado" y no abre otro. No cierra un pallet vacío. Prueba: `pallets: cerrar abre el siguiente…`.
+- [x] Sin hoja compartida (o sin permiso) el pallet se cierra igual y se anota en su nota; `configurarPallets()` (solo editor) o pedir la etiqueta lo copian después. Prueba: `pallets: sin hoja compartida…`.
+- [x] Un pallet cerrado no se reabre. Un cambio de destino con `appActualizar` mueve el paquete solo si su pallet sigue abierto (a BringGo: sin pallet); si ya está cerrado, se queda, se anota en Bitácora y en la nota del pallet ("Corregir lista: …") y la pantalla lo avisa. Prueba: `pallets: cambiar el destinatario…`.
+- [x] El PDA muestra los pallets abiertos (al inicio y después de subir) y no deja cerrar mientras tenga una entrega sin subir. Prueba: `pallets: el inicio muestra…` (pantalla).
+- [x] `appPallets` y `appPallet` (en `API_PERMITIDAS`) dan los pallets abiertos y cerrados y el detalle para imprimir. `appInicio` y la subida traen los abiertos con su conteo. `appInicio` no crea la pestaña Pallets (solo lee).
+- [x] `etiquetas.html`: elige quién cierra, cierra e imprime; reimprime los cerrados. Etiqueta en una hoja carta (destino, número grande, total, cierre, QR) y la lista en la siguiente. El QR se genera en el navegador con `vendor/qrcode.js`, sin mandar datos a otro servicio; sin hoja compartida imprime "Sin QR". Pruebas: `tests/etiquetas.test.js`.
+- [x] `npm test` (38) y `npm run test:pantalla` (35) pasan.
 - [ ] Revisado en la hoja real: un pallet de prueba cerrado, impreso y abierto desde el QR con una cuenta de kinlu.
 

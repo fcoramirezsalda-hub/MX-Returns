@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Etiquetas de pallets</title>
+<!-- Bloque 11: página para la computadora. Cierra pallets de Shipping Factory y Shipping Lot e imprime su etiqueta
+     (número, destino, total y QR a la hoja compartida con kinlu) y la lista de guías. Usa la misma API que la app
+     (URL /exec y código de acceso, guardados en este navegador). El QR se genera aquí, sin otro servicio. -->
+<script src="vendor/qrcode.js"></script>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--txt:#1c1f24;--sub:#5d6573;--line:#d9dde3;--pri:#1f5fbf;--ok:#1e8e3e;--err:#c5221f;--warnbg:#fff4e0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:Arial,Helvetica,sans-serif;font-size:15px}
+header{background:var(--pri);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header b{font-size:18px}
+main{max-width:980px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+h2{font-size:16px;margin:0 0 10px}
+.meta{color:var(--sub);font-size:13px}
+button{font:inherit;border:0;border-radius:8px;padding:9px 14px;background:var(--pri);color:#fff;font-weight:bold;cursor:pointer}
+button.gray{background:#e8eaed;color:var(--txt)}
+button:disabled{opacity:.5;cursor:default}
+select,input{font:inherit;padding:8px;border:2px solid var(--line);border-radius:8px;max-width:100%}
+.abiertos{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.abierto{border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px}
+.abierto .num{font-size:22px;font-weight:bold}
+.tabla{width:100%;overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+td,th{border-bottom:1px solid var(--line);padding:6px;text-align:left;font-size:14px;vertical-align:top}
+th{color:var(--sub);font-size:12px}
+.nota{background:var(--warnbg);font-size:12px;padding:2px 4px;border-radius:4px}
+#estado{font-size:13px}
+#estado.err{color:#ffd7d5}
+#impresion{display:none}
+.hide{display:none}
+/* ---- Impresión: etiqueta en la primera hoja y la lista en las siguientes ---- */
+@page{size:letter;margin:12mm}
+@media print{
+ body{background:#fff}
+ header,main{display:none!important}
+ #impresion{display:block}
+ .hoja{page-break-after:always;break-after:page}
+ .hoja:last-child{page-break-after:auto;break-after:auto}
+}
+.etq{border:3px solid #000;border-radius:8px;padding:10mm;text-align:center;font-family:Arial,Helvetica,sans-serif;color:#000}
+.etq .dest{font-size:30pt;font-weight:bold;margin:0}
+.etq .num{font-size:64pt;font-weight:bold;letter-spacing:2px;margin:4mm 0}
+.etq .datos{font-size:16pt;margin:2mm 0}
+.etq .qr svg{width:85mm;height:85mm}
+.etq .sinqr{font-size:14pt;border:2px dashed #000;padding:8mm;margin:6mm 0}
+.lista h3{font-size:14pt;margin:0 0 4mm}
+.lista table td,.lista table th{font-size:10pt;padding:1.2mm 2mm;border-bottom:1px solid #999;color:#000}
+</style>
+</head>
+<body>
+<header><b>Etiquetas de pallets</b>
+ <span>Quién cierra: <select id="operador" onchange="guardar('opPallets',this.value)"><option value="">Elegir…</option></select></span>
+ <span id="estado">Conectando…</span>
+</header>
+<main>
+ <section class="card"><h2>Pallets abiertos</h2><div id="abiertos" class="abiertos"><p class="meta">Cargando…</p></div>
+  <p class="meta">Cierra el pallet cuando esté lleno: se abre uno nuevo para los siguientes paquetes. Primero sube las entregas que estén en los teléfonos.</p></section>
+ <section class="card"><h2>Pallets cerrados</h2><div class="tabla" id="cerrados"></div></section>
+ <section class="card hide" id="config"></section>
+</main>
+<div id="impresion"></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function leer(k){try{return localStorage.getItem('ret_'+k)||'';}catch(e){return '';}}
+function guardar(k,v){try{localStorage.setItem('ret_'+k,v);}catch(e){}}
+// La misma configuración que la app (en GitHub Pages comparten el navegador). También acepta el enlace #api=…&k=….
+const URL_VALIDA=/^https:\/\/script\.google\.com\/[^\s#?]+\/exec$/;
+const API={url:leer('api'),k:leer('k')};
+(function(){const i=location.hash.indexOf('api=');if(i<0)return;
+ const h=new URLSearchParams(location.hash.slice(1)),api=(h.get('api')||'').trim().replace(/\/macros\/u\/\d+\//,'/macros/');
+ if(URL_VALIDA.test(api)){API.url=api;guardar('api',api);}
+ if(h.get('k')){API.k=h.get('k').trim().toUpperCase();guardar('k',API.k);}
+ history.replaceState(null,'',location.pathname+location.search);})();
+function run(fn,...args){
+ if(!URL_VALIDA.test(API.url)||!API.k){configurar();return Promise.reject(new Error('Falta configurar la conexión'));}
+ return fetch(API.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:API.k,fn,args})})
+  .then(r=>{if(!r.ok)throw new Error('El servidor respondió '+r.status);return r.json();})
+  .then(j=>{if(!j.ok){if(j.acceso===false)configurar('El código de acceso no es correcto.');throw new Error(j.error||'Error del servidor');}
+   if(j.r&&j.r.ok===false)throw new Error(j.r.error||'Error del servidor');return j.r;});
+}
+function estado(t,err){$('estado').textContent=t;$('estado').className=err?'err':'';}
+function configurar(aviso){
+ const c=$('config');c.classList.remove('hide');c.style.display='block';
+ c.innerHTML=`<h2>Conectar con la hoja</h2>${aviso?`<p style="color:var(--err)">${esc(aviso)}</p>`:''}
+  <p class="meta">Abre esta página con el enlace de configuración de la app, o escribe los datos.</p>
+  <p>URL de la app (termina en /exec)<br><input id="cfgUrl" style="width:100%" value="${esc(API.url)}"></p>
+  <p>Código de acceso<br><input id="cfgK" value="${esc(API.k)}"></p><button onclick="guardarConfig()">Guardar y conectar</button>`;
+}
+function guardarConfig(){
+ const u=$('cfgUrl').value.trim().replace(/\/macros\/u\/\d+\//,'/macros/'),k=$('cfgK').value.trim().toUpperCase();
+ if(!URL_VALIDA.test(u)){alert('La URL debe ser de script.google.com y terminar en /exec');return;}
+ API.url=u;API.k=k;guardar('api',u);guardar('k',k);$('config').style.display='none';cargar();
+}
+
+let datos={abiertos:[],cerrados:[]},ocupado=false;
+function cargar(){
+ estado('Conectando…');
+ return run('appPallets').then(r=>{datos=r;pintar();estado('Actualizado '+new Date().toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}));})
+  .catch(e=>estado('Sin conexión: '+e.message,true));
+}
+function operadores(){
+ run('appInicio').then(r=>{const s=$('operador'),actual=leer('opPallets');
+  s.innerHTML='<option value="">Elegir…</option>'+(r.operadores||[]).map(o=>`<option ${o===actual?'selected':''}>${esc(o)}</option>`).join('');}).catch(()=>{});
+}
+function pintar(){
+ $('abiertos').innerHTML=datos.abiertos.length?datos.abiertos.map(p=>`<div class="abierto" data-id="${esc(p.id)}">
+   <div class="num">${esc(p.id)}</div><div><b>${esc(p.destino)}</b></div>
+   <div class="meta">${Number(p.total)||0} paquete(s) · abierto desde ${esc(p.apertura)}</div>
+   <div><button onclick="cerrar('${esc(p.id)}')" ${Number(p.total)?'':'disabled'}>Cerrar e imprimir</button></div></div>`).join('')
+  :'<p class="meta">No hay pallets abiertos. Se abre uno con el primer paquete de Shipping Factory o Shipping Lot.</p>';
+ $('cerrados').innerHTML=datos.cerrados.length?`<table><tr><th>Pallet</th><th>Destino</th><th>Cierre</th><th>Cerró</th><th>Paquetes</th><th></th></tr>
+  ${datos.cerrados.map(p=>`<tr data-id="${esc(p.id)}"><td><b>${esc(p.id)}</b></td><td>${esc(p.destino)}</td><td>${esc(p.cierre)}</td><td>${esc(p.cerro)}</td>
+   <td>${Number(p.total)||0}</td><td><button class="gray" onclick="imprimir('${esc(p.id)}')">Imprimir</button>${p.nota?`<div class="nota">${esc(p.nota)}</div>`:''}</td></tr>`).join('')}</table>`
+  :'<p class="meta">Todavía no hay pallets cerrados.</p>';
+}
+function cerrar(id){
+ if(ocupado)return;
+ const op=$('operador').value;if(!op){alert('Elige quién cierra el pallet (arriba).');$('operador').focus();return;}
+ const p=datos.abiertos.find(x=>x.id===id);
+ if(!confirm(`¿Cerrar el pallet ${id} (${p?p.destino:''}, ${p?p.total:0} paquetes)?\n\nRevisa antes que los teléfonos no tengan entregas sin subir.`))return;
+ ocupado=true;estado('Cerrando '+id+'…');
+ run('appCerrarPallet',id,op).then(r=>cargar().then(()=>imprimir(r.cerrado.id)))
+  .catch(e=>{estado('No se cerró: '+e.message,true);alert('No se cerró el pallet: '+e.message);})
+  .finally(()=>{ocupado=false;});
+}
+function svgQr(texto){const q=qrcode(0,'M');q.addData(texto);q.make();return q.createSvgTag({cellSize:4,margin:2,scalable:true});}
+function imprimir(id){
+ estado('Preparando '+id+'…');
+ return run('appPallet',id).then(p=>{
+  const n=p.paquetes.length;
+  const qr=p.enlace?`<div class="qr">${svgQr(p.enlace)}</div><p class="datos">Escanea con tu teléfono y entra con tu cuenta de kinlu</p>`
+   :`<p class="sinqr">Sin QR: falta configurar la hoja compartida (configurarPallets en Apps Script).<br>Usa la lista impresa.</p>`;
+  const filas=p.paquetes.map((x,i)=>`<tr><td>${i+1}</td><td><b>${esc(x.guia)}</b></td><td>${esc(x.paqueteria)}</td><td>${esc(x.fecha)}</td><td>${esc(x.id)}</td></tr>`).join('');
+  $('impresion').innerHTML=`<div class="hoja"><div class="etq"><p class="dest">${esc(p.destino)}</p><p class="num">${esc(p.id)}</p>
+    <p class="datos"><b>${n}</b> paquete(s)</p><p class="datos">Cerrado: ${esc(p.cierre||'abierto')}${p.cerro?' · '+esc(p.cerro):''}</p>${qr}</div></div>
+   <div class="hoja lista"><h3>${esc(p.id)} · ${esc(p.destino)} · ${n} paquete(s) · ${esc(p.cierre)}</h3>
+    <table><tr><th>#</th><th>Guía</th><th>Paquetería</th><th>Recepción</th><th>ID</th></tr>${filas}</table></div>`;
+  estado('Listo para imprimir '+id);
+  window.print();
+ }).catch(e=>{estado('No se pudo preparar '+id+': '+e.message,true);alert('No se pudo preparar la etiqueta: '+e.message);});
+}
+$('operador').value=leer('opPallets');
+operadores();cargar();
+setInterval(()=>{if(!ocupado&&document.visibilityState==='visible')cargar();},60000);
+</script>
+</body>
+</html>

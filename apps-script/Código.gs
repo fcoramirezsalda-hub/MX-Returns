@@ -4,7 +4,7 @@ const CACHE_MODELO='RETORNOS_ML_V5';
 // Columnas de Registro (1 = A). D, G, I y P son fórmulas: el script nunca escribe en ellas.
 // rid (T): identificador de la lectura que mandó el teléfono; evita filas repetidas en un reintento.
 // entrega (U): ID de la entrega (E-000001) a la que pertenece el paquete. llego (V): paquetería de la entrega o "Cliente / RMA · nombre".
-const COL={fecha:1,guia:2,paqueteria:3,operador:5,observaciones:6,metodo:8,rack:10,id:11,destinatario:12,tipo:13,bolsa:14,lectura:15,confianza:17,estado:18,origen:19,rid:20,entrega:21,llego:22};
+const COL={fecha:1,guia:2,paqueteria:3,operador:5,observaciones:6,metodo:8,rack:10,id:11,destinatario:12,tipo:13,bolsa:14,lectura:15,confianza:17,estado:18,origen:19,rid:20,entrega:21,llego:22,pallet:23};
 // Etiqueta interna de Shipping Lot ("SF" + 7 dígitos). No es guía de paquetería.
 const ETIQUETA_SF=/^SF\d{7}$/;
 // Código FedEx de 34 dígitos: 20 dígitos (empiecen con 10, 05 u otros), 00 y el rastreo de 12 dígitos.

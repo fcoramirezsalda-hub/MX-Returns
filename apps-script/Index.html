@@ -16,6 +16,7 @@ header b{font-size:17px}
 #op{background:rgba(255,255,255,.18);border:0;color:#fff;border-radius:16px;padding:6px 12px;font-size:15px}
 main{padding:10px 12px 90px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+.pallet{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
 .lbl{font-size:12px;color:var(--sub);text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .seg button{border:2px solid var(--line);background:#fff;border-radius:8px;padding:12px 4px;font-size:15px;font-weight:bold;color:var(--txt)}
@@ -99,6 +100,7 @@ main{padding:10px 12px 90px}
     <button class="btn ancho" style="margin-top:8px" onclick="abrirEntrega('Cliente / RMA',$('entrego').value)">Empezar</button>
    </div>
   </div>
+  <section class="card hide" id="palletsBox"></section>
   </section>
  <!-- Paso 3: escaneo -->
  <section id="paso_escaneo" class="hide">
@@ -127,6 +129,7 @@ main{padding:10px 12px 90px}
    <input type="file" id="fotoInput" accept="image/*" capture="environment" style="display:none" onchange="tomarFoto(this)">
   </section>
   <button class="btn ancho grande" id="nuevoBtn" onclick="nuevoEscaneo()">Nuevo escaneo</button>
+  <section class="card hide" id="palletsFin" style="margin-top:10px"></section>
   <section id="listaFin" style="margin-top:10px"></section>
  </section>
 </main>
@@ -152,7 +155,7 @@ main{padding:10px 12px 90px}
  <input type="file" id="camFoto" accept="image/*" capture="environment" style="display:none" onchange="leerFoto(this)">
 </div>
 <script>
-const S={operador:localGet('op')||'',destinatario:localGet('dest')||'BringGo',
+const S={operador:localGet('op')||'',destinatario:localGet('dest')||'BringGo',pallets:null,
  cfg:null,lote:null,resultado:null,claves:new Set(),procesando:false,items:[],vistos:{},elegidas:{},guardando:{},paso:'',errorSubida:'',fotoVista:''};
 function localGet(k){try{return localStorage.getItem('ret_'+k);}catch(e){return null;}}
 function localSet(k,v){try{localStorage.setItem('ret_'+k,v);}catch(e){}}
@@ -243,11 +246,13 @@ function clavesGuardadas(){try{const c=JSON.parse(localGet('claves')||'[]');retu
 function actualizarCfg(r){
  S.cfg={operadores:r.operadores||[],destinatarios:r.destinatarios||[],paqueterias:r.paqueterias||[]};localSet('cfg',JSON.stringify(S.cfg));
  if(Array.isArray(r.claves)){r.claves.forEach(k=>S.claves.add(k));localSet('claves',JSON.stringify(r.claves));}
+ if(Array.isArray(r.pallets))guardarPallets(r.pallets);
 }
 function iniciar(){
  // Llaves del flujo anterior (entrega en el servidor, rack y tipo de ubicación): se borran del teléfono.
  ['entrega','fotoPendiente','rack','tipo'].forEach(k=>{try{localStorage.removeItem('ret_'+k);}catch(e){}});
  if(!S.claves.size)clavesGuardadas().forEach(k=>S.claves.add(k));
+ if(!S.pallets)try{S.pallets=JSON.parse(localGet('pallets')||'null');}catch(e){}
  if(!S.cfg){const c=cfgGuardada();if(c){S.cfg=c;if(!S.operador)elegirOperador();else retomar();}}
  cargando=true;$('estadoCola').textContent='Conectando…';
  run('appInicio').then(r=>{cargando=false;actualizarCfg(r);
@@ -287,7 +292,7 @@ function setOp(o){S.operador=o;localSet('op',o);cerrarModal();$('op').textConten
 
 // ---- Pasos: entrega (2), escaneo (3), fin (5) ----
 function irA(p){S.paso=p;['entrega','escaneo','fin'].forEach(x=>$('paso_'+x).classList.toggle('hide',x!==p));
- if(p==='entrega')pintarEntrega();if(p==='escaneo')pintarEscaneo();if(p==='fin')pintarFin();pintarLista();pintarConteo();foco();}
+ if(p==='entrega')pintarEntrega();if(p==='escaneo')pintarEscaneo();if(p==='fin')pintarFin();pintarLista();pintarConteo();pintarPallets();foco();}
 
 // ---- La entrega vive en el teléfono hasta que se sube ----
 // S.lote = {rid, operador, paqueteria, entrego, inicio, lecturas:[{rid, raw, guia, clave, destinatario, hora}],
@@ -460,7 +465,11 @@ function cambiarDest(id,d){
   if(!r.ok){toast(r.error,'err');return;}
   S.items.forEach(it=>{if(it&&it.id===id)it.destinatario=r.destinatario;});
   if(r.conteo&&S.resultado&&r.entrega===S.resultado.id){S.resultado.conteo=r.conteo;pintarFin();}
-  toast(id+' → '+r.destinatario,'ok');aviso('ok');pintarLista();pintarConteo();foco();
+  S.items.forEach(it=>{if(it&&it.id===id&&r.pallet!==undefined)it.pallet=r.pallet;});
+  if(r.aviso){toast(r.aviso,'warn');}else{toast(id+' → '+r.destinatario,'ok');aviso('ok');}
+  pintarLista();pintarConteo();foco();
+  // El conteo de los pallets cambió: se pide de nuevo, sin esperar.
+  run('appPallets').then(x=>{if(x&&x.abiertos)guardarPallets(x.abiertos);}).catch(()=>{});
  }).catch(e=>toast('No se guardó el cambio: '+e.message,'err'));
 }
 // La tarjeta "Último paquete" ya no se usa: la lista muestra arriba el más reciente.
@@ -501,7 +510,7 @@ function pintarLista(){pintarCamUltimos();
    <div class="destSel"><select aria-label="Destinatario" onchange="cambiarDestLocal('${escJs(it.rid)}',this.value)">${opcionesDest(it.destinatario)}</select>
    <button class="btn gray" onclick="quitarLectura('${escJs(it.rid)}')">Quitar</button></div></div>`;
   return `<div class="it ${clase(it)}"><div class="row"><span class="guia">${esc(it.guia)}</span><span>${esc(it.id)}</span></div>
-   <div class="meta"><b>${esc(nombrePaq(it.paqueteria))}</b> · ${esc(it.estado)} · ${esc(it.destinatario||'Sin destinatario')}</div>${it.estado!=='Confirmado'?selectorPaq(it,'s'):''}${selectorDest(it)}</div>`;
+   <div class="meta"><b>${esc(nombrePaq(it.paqueteria))}</b> · ${esc(it.estado)} · ${esc(it.destinatario||'Sin destinatario')}${it.pallet?' · Pallet '+esc(it.pallet):''}</div>${it.estado!=='Confirmado'?selectorPaq(it,'s'):''}${selectorDest(it)}</div>`;
  }).join('');
 }
 // Las acciones usan la clave única del elemento (it.k): la posición cambia con cada escaneo nuevo.
@@ -552,7 +561,7 @@ function pintarFin(){
    ${tablaConteo(r.conteo||{})}${dups?`<p class="meta" style="color:var(--err)">${dups} duplicado(s) no se guardaron; quedaron en la pestaña Duplicados.</p>`:''}`;}
  else if(l){
   $('resumenFin').innerHTML=`<h3 style="margin:0 0 8px">Terminar entrega</h3><p class="meta">${esc(nombrePaq(l.paqueteria))}${l.entrego?' · '+esc(l.entrego):''} · por subir</p>${tablaConteo(conteoLocal())}`;}
- pintarFoto();
+ pintarFoto();pintarPallets();
 }
 function pintarFoto(){
  const r=S.resultado,l=S.lote,vista=r?S.fotoVista:(l&&l.foto?l.foto.vista:'');
@@ -602,6 +611,7 @@ function subir(){
   (r.paquetes||[]).forEach(x=>{if(x.tipo==='registrado')S.claves.add(claveLocal(x.guia));});
   S.items=(r.paquetes||[]).map((x,i)=>Object.assign({k:'f'+i},x));S.vistos={};
   S.lote=null;guardarLote();aviso('ok');$('estadoCola').textContent='Listo';
+  if(Array.isArray(r.pallets))guardarPallets(r.pallets);
  }).catch(e=>{S.errorSubida=e.message;aviso('err');$('estadoCola').textContent='Sin conexión';})
  .finally(()=>{subiendo=false;if(S.paso==='fin')pintarFin();pintarLista();pintarConteo();});
 }
@@ -610,6 +620,38 @@ function nuevoEscaneo(){
  S.resultado=null;S.fotoVista='';S.errorSubida='';S.items=[];S.vistos={};S.elegidas={};irA('entrega');
  // En segundo plano: guías registradas desde otros teléfonos, para marcar duplicados.
  run('appInicio').then(actualizarCfg).catch(()=>{});
+}
+
+// ---- Bloque 11: pallets de Shipping Factory y Shipping Lot ----
+// Los paquetes de Factory y Lot quedan en el pallet abierto de su destino al subir la entrega. El operador decide
+// a ojo cuándo está lleno y lo cierra; el servidor abre el siguiente. Solo se ofrece sin entrega en el teléfono
+// (al inicio y después de subir): así ningún paquete que ya está en el pallet se queda fuera de su lista.
+function guardarPallets(p){if(Array.isArray(p)){S.pallets=p;localSet('pallets',JSON.stringify(p));}pintarPallets();}
+function pintarPallets(){
+ const ps=Array.isArray(S.pallets)?S.pallets:[];
+ const html=ps.length?`<p class="lbl">Pallets abiertos</p>${ps.map(p=>`<div class="pallet"><div><b>${esc(p.id)}</b> · ${esc(p.destino)}<br>
+  <span class="meta">${Number(p.total)||0} paquete(s)${p.apertura?' · desde '+esc(p.apertura):''}</span></div>
+  <button class="btn gray chico" onclick="pedirCerrarPallet('${escJs(p.id)}')" ${Number(p.total)?'':'disabled'}>Cerrar pallet</button></div>`).join('')}`:'';
+ [['palletsBox',true],['palletsFin',!!S.resultado]].forEach(([id,ver])=>{const b=$(id);if(!b)return;b.innerHTML=html;b.classList.toggle('hide',!html||!ver);});
+}
+function pedirCerrarPallet(id){
+ if(S.lote){toast('Primero sube la entrega que está en el teléfono','warn');return;}
+ if(!S.operador){elegirOperador();return;}
+ const p=(S.pallets||[]).find(x=>x.id===id);if(!p)return;
+ modal(`<h3>¿Cerrar el pallet ${esc(p.id)}?</h3><p class="meta">${esc(p.destino)} · ${Number(p.total)||0} paquete(s). Se abre uno nuevo para los siguientes paquetes.</p>
+  <div class="opts"><button id="btnCerrarPallet" onclick="cerrarPallet('${escJs(p.id)}')">Sí, cerrar pallet</button><button onclick="cerrarModal()">Cancelar</button></div>`,true);
+}
+let cerrandoPallet=false;
+function cerrarPallet(id){
+ if(cerrandoPallet)return;cerrandoPallet=true;
+ const b=$('btnCerrarPallet');if(b){b.disabled=true;b.textContent='Cerrando…';}
+ run('appCerrarPallet',id,S.operador).then(r=>{
+  if(!r.ok)throw new Error(r.error||'Error del servidor');
+  guardarPallets(r.pallets);aviso('ok');const c=r.cerrado;
+  modal(`<h3 style="color:var(--ok)">✓ Pallet ${esc(c.id)} cerrado</h3><p class="meta">${esc(c.destino)} · ${Number(c.total)||0} paquete(s)${r.ya?' (ya estaba cerrado)':''}.${r.siguiente?' Los siguientes van al '+esc(r.siguiente)+'.':''}</p>
+   <p>Imprime su etiqueta en la computadora, en la página <b>Etiquetas de pallets</b>.</p><div class="opts"><button onclick="cerrarModal();foco()">Listo</button></div>`);
+ }).catch(e=>{cerrarModal();toast('No se cerró el pallet: '+e.message,'err');})
+ .finally(()=>{cerrandoPallet=false;});
 }
 
 // ---- Escaneo con cámara ----

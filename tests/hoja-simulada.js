@@ -42,6 +42,7 @@ class Hoja {
     return this.celda(f, c);
   }
   getName() { return this.nombre; }
+  getSheetId() { return this.idHoja || 0; }
   getMaxRows() { return this.maxFilas; }
   getLastRow() {
     for (let i = this.datos.length; i > 0; i--) if ((this.datos[i - 1] || []).some(x => x !== undefined && x !== '')) return i;
@@ -146,7 +147,7 @@ function datosBase() {
   };
 }
 
-const ARCHIVOS = ['Código.gs', 'App.gs', 'Entregas.gs'];
+const ARCHIVOS = ['Código.gs', 'App.gs', 'Entregas.gs', 'Pallets.gs'];
 
 // Crea un entorno nuevo con el código real cargado. opciones.datos reemplaza o agrega pestañas.
 function crearEntorno(opciones = {}) {
@@ -157,7 +158,15 @@ function crearEntorno(opciones = {}) {
     getSheetByName: n => hojas[n] || null,
     insertSheet: n => (hojas[n] = new Hoja(n, [], 1000)),
     getId: () => 'HOJA-SIMULADA',
+    getName: () => 'Escaneo de Retornos',
     toast() {},
+  };
+  // Hoja "Pallets Factory y Lot" (compartida con kinlu). Solo existe con el ID COMPARTIDA-PRUEBA.
+  const hojasCompartida = {};
+  const compartida = {
+    getSheetByName: n => hojasCompartida[n] || null,
+    insertSheet: n => { hojasCompartida[n] = new Hoja(n, [], 1000); hojasCompartida[n].idHoja = 777; return hojasCompartida[n]; },
+    getName: () => 'Retornos Shipping Lot/Factory',
   };
   const props = Object.assign({ TOKEN_APP: 'CODIGO-PRUEBA', CARPETA_FOTOS: 'CARPETA-PRUEBA' }, opciones.props || {});
   const archivos = []; // archivos creados en Drive (carpeta simulada)
@@ -167,7 +176,11 @@ function crearEntorno(opciones = {}) {
   let bloqueos = 0, bloqueado = false;
   const ctx = {
     console: opciones.silencioso === false ? console : { log() {}, error: console.error, warn() {} },
-    SpreadsheetApp: { openById: () => libro, flush() {} },
+    SpreadsheetApp: { openById: id => {
+      if (id === 'COMPARTIDA-PRUEBA') return compartida;
+      if (id === 'SIN-PERMISO') throw new Error('No tienes permiso para acceder al documento solicitado.');
+      return libro;
+    }, flush() {} },
     LockService: { getScriptLock: () => ({
       waitLock() { if (bloqueado) throw new Error('Bloqueo ya tomado (anidado)'); bloqueado = true; bloqueos++; },
       tryLock() { this.waitLock(); return true; },
@@ -228,7 +241,7 @@ function crearEntorno(opciones = {}) {
     .map(f => fs.readFileSync(f, 'utf8')).join('\n;\n');
   vm.runInContext(codigo, ctx, { filename: 'apps-script' });
   return {
-    ctx, hojas, props, libro, cache, disparadores, archivos,
+    ctx, hojas, props, libro, cache, disparadores, archivos, hojasCompartida,
     usarCorreo(c) { correo = c; },
     get bloqueos() { return bloqueos; },
     // Llama a la API como lo hace la pantalla publicada en GitHub Pages.
@@ -236,7 +249,7 @@ function crearEntorno(opciones = {}) {
       const r = ctx.doPost({ postData: { contents: JSON.stringify({ k: props.TOKEN_APP, fn, args }) } });
       return JSON.parse(r.texto);
     },
-    filas(nombre) { return hojas[nombre].getRange(1, 1, Math.max(1, hojas[nombre].getLastRow()), 22).getDisplayValues(); },
+    filas(nombre) { return hojas[nombre].getRange(1, 1, Math.max(1, hojas[nombre].getLastRow()), 23).getDisplayValues(); },
   };
 }
 

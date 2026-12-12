@@ -132,7 +132,7 @@ test('appActualizar escribe dentro de LockService', () => {
   assert.equal(e.bloqueos, antes + 1);
 });
 
-test('API doPost: código, solo las 4 funciones de la pantalla y cuerpos inválidos', () => {
+test('API doPost: código, solo las funciones de la pantalla y de los pallets, y cuerpos inválidos', () => {
   const e = crearEntorno({ props: { TOKEN_APP: 'codigo-minusculas' } });
   const post = (fn, k = 'CODIGO-MINUSCULAS') => JSON.parse(e.ctx.doPost({ postData: { contents: JSON.stringify({ k, fn, args: [] }) } }).texto);
   assert.equal(JSON.parse(e.ctx.doPost({ postData: { contents: 'null' } }).texto).error, 'Solicitud inválida');
@@ -140,14 +140,15 @@ test('API doPost: código, solo las 4 funciones de la pantalla y cuerpos inváli
   assert.equal(post('appInicio', 'malo').acceso, false);
   assert.equal(post('appInicio').ok, true);
   assert.equal(post('appPendientes').ok, true);
+  assert.equal(post('appPallets').ok, true);
   for (const fn of ['configurarAcceso', 'depurarDatosViejos', 'appEscanear', 'appAbrirEntrega', 'appReabrirEntrega', 'appCerrarEntrega',
-    'appFotoEntrega', 'appCambiarPaqueteria', 'appCerrarBolsa', 'appResumen'])
+    'appFotoEntrega', 'appCambiarPaqueteria', 'appCerrarBolsa', 'appResumen', 'configurarPallets', 'abrirPallet', 'copiarACompartida'])
     assert.equal(post(fn).error, 'Función no permitida', fn);
 });
 
 test('las funciones de mantenimiento solo corren desde el editor', () => {
   const e = crearEntorno();
-  for (const f of ['configurarAcceso', 'validarReglas', 'depurarDatosViejos', 'configurarFotos'])
+  for (const f of ['configurarAcceso', 'validarReglas', 'depurarDatosViejos', 'configurarFotos', 'configurarPallets'])
     assert.throws(() => e.ctx[f](), /solo se ejecuta desde el editor/, f);
   e.usarCorreo('responsable@ejemplo.com');
   assert.equal(e.ctx.configurarAcceso(), 'CODIGO-PRUEBA');
@@ -325,7 +326,7 @@ test('appInicio: solo lo que usa la pantalla y las claves de los últimos 90 dí
   assert.ok(r.operadores.length > 0);
   assert.deepEqual(r.destinatarios, ['BringGo', 'Shipping Factory', 'Shipping Lot']);
   assert.ok(r.paqueterias.includes('Cliente / RMA'));
-  assert.deepEqual(Object.keys(r).sort(), ['claves', 'destinatarios', 'operadores', 'paqueterias']);
+  assert.deepEqual(Object.keys(r).sort(), ['claves', 'destinatarios', 'operadores', 'pallets', 'paqueterias']);
   assert.deepEqual(r.claves.sort(), [GUIAS.dhl.slice(1), GUIAS.estafeta].sort());
   assert.equal(a.tipo, 'registrado');
 });
@@ -474,4 +475,107 @@ test('subir entrega: cada fila queda con fecha y, si todo sale bien, no se anota
   const filas = e.filas('Registro').slice(1).filter(f => f[1]);
   assert.ok(filas.every(f => f[0] instanceof Date || !isNaN(new Date(f[0]))));
   assert.ok(!bitacora(e, 'E-000001').some(x => x[3] === 'Fecha'));
+});
+
+// ---- Bloque 11: pallets de Shipping Factory y Shipping Lot ----
+const lec = (raw, destinatario, i) => ({ rid: `pal-${nLote}-${i}-${raw}`.slice(0, 40), raw, destinatario });
+const pallets = e => e.hojas.Pallets.datos.slice(1).filter(f => f && f[0]);
+const compartidaFilas = e => (e.hojasCompartida.Pallets ? e.hojasCompartida.Pallets.datos : []);
+
+test('pallets: al subir, Factory y Lot quedan en el pallet abierto de su destino; BringGo sin pallet', () => {
+  const e = crearEntorno();
+  assert.deepEqual(plano(e.ctx.appInicio().pallets), [], 'sin pallets todavía (y sin crear la pestaña)');
+  assert.equal(e.hojas.Pallets, undefined);
+  const r = subir(e, [lec(GUIAS.dhl, 'Shipping Factory', 0), lec(GUIAS.jt, 'Shipping Lot', 1), lec(GUIAS.estafeta, 'BringGo', 2),
+    lec(GUIAS.paqueteexpress, 'Shipping Factory', 3)]);
+  const [f1, l1, b1, f2] = r.paquetes;
+  assert.equal(f1.pallet, 'P-000001');
+  assert.equal(l1.pallet, 'P-000002');
+  assert.equal(b1.pallet, '');
+  assert.equal(f2.pallet, 'P-000001');
+  assert.equal(celda(e, f1.id, 23), 'P-000001', 'columna W de Registro');
+  assert.equal(celda(e, b1.id, 23), '');
+  assert.deepEqual(r.pallets.map(p => [p.id, p.destino, p.total]), [['P-000001', 'Shipping Factory', 2], ['P-000002', 'Shipping Lot', 1]]);
+  assert.equal(e.hojas.Registro.celda(1, 23), 'Pallet');
+  assert.deepEqual(pallets(e).map(f => [f[0], f[1], f[2]]), [['P-000001', 'Shipping Factory', 'Abierto'], ['P-000002', 'Shipping Lot', 'Abierto']]);
+  // Un reintento de la misma subida no cambia los pallets.
+  const otra = subir(e, [lec(GUIAS.fedex, 'Shipping Factory', 9)]);
+  assert.equal(otra.paquetes[0].pallet, 'P-000001');
+  const again = plano(e.ctx.appSubirEntrega({ rid: `lote-${nLote}-xxxx`, operador: 'Operador Uno', paqueteria: 'DHL', entrego: '', inicio: new Date().toISOString(),
+    lecturas: [lec(GUIAS.fedex, 'Shipping Factory', 9)], foto: null, sinFoto: 'prueba', reportes: [] }));
+  assert.equal(again.reintento, true);
+  assert.equal(again.paquetes[0].pallet, 'P-000001');
+  assert.equal(pallets(e).length, 2);
+});
+
+test('pallets: cerrar abre el siguiente, copia a la hoja compartida y un reintento no abre otro', () => {
+  const e = crearEntorno({ props: { PALLETS_HOJA: 'COMPARTIDA-PRUEBA', PALLETS_GID: '777' } });
+  subir(e, [lec(GUIAS.dhl, 'Shipping Factory', 0), lec(GUIAS.jt, 'Shipping Factory', 1), lec(GUIAS.estafeta, 'Shipping Lot', 2)]);
+  const antes = e.bloqueos;
+  const c = plano(e.ctx.appCerrarPallet('P-000001', 'Operador Dos'));
+  assert.equal(e.bloqueos, antes + 1, 'cierra dentro del bloqueo');
+  assert.equal(c.ok, true);
+  assert.equal(c.cerrado.total, 2);
+  assert.equal(c.cerrado.cerro, 'Operador Dos');
+  assert.equal(c.siguiente, 'P-000003');
+  assert.match(c.cerrado.enlace, /^https:\/\/docs\.google\.com\/spreadsheets\/d\/COMPARTIDA-PRUEBA\/edit#gid=777&range=A2:G3$/);
+  const comp = compartidaFilas(e);
+  assert.deepEqual(comp[0], ['Pallet', 'Destino', 'Cierre del pallet', 'Guía', 'Paquetería', 'Recepción', 'ID']);
+  assert.deepEqual(comp.slice(1).map(f => [f[0], f[1], f[3], f[4]]), [['P-000001', 'Shipping Factory', GUIAS.dhl, 'DHL'], ['P-000001', 'Shipping Factory', GUIAS.jt, 'J&T']]);
+  assert.deepEqual(c.pallets.map(p => [p.id, p.total]), [['P-000002', 1], ['P-000003', 0]]);
+  // Reintento o segundo teléfono: no abre otro pallet ni copia otra vez.
+  const d = plano(e.ctx.appCerrarPallet('P-000001', 'Operador Uno'));
+  assert.equal(d.ya, true);
+  assert.equal(pallets(e).length, 3);
+  assert.equal(compartidaFilas(e).length, 3);
+  // Lo siguiente de Factory cae en el pallet nuevo.
+  assert.equal(subir(e, [lec(GUIAS.fedex, 'Shipping Factory', 5)]).paquetes[0].pallet, 'P-000003');
+  assert.ok(bitacora(e, 'P-000001').some(f => f[3] === 'Pallet' && f[5] === 'Cerrado'));
+  // No se cierra un pallet vacío ni uno que no existe.
+  subir(e, [lec('JMX999900000077', 'Shipping Lot', 6)]);
+  assert.equal(e.ctx.appCerrarPallet('P-000002', 'Operador Uno').ok, true);
+  assert.match(e.ctx.appCerrarPallet('P-000004', 'Operador Uno').error, /no tiene paquetes/);
+  assert.match(e.ctx.appCerrarPallet('P-000099', 'Operador Uno').error, /No existe/);
+  assert.match(e.ctx.appCerrarPallet('X', 'Operador Uno').error, /no válido/);
+  assert.match(e.ctx.appCerrarPallet('P-000003', '').error, /operador/);
+  // Detalle para imprimir.
+  const det = plano(e.ctx.appPallet('P-000001'));
+  assert.equal(det.paquetes.length, 2);
+  assert.equal(det.estado, 'Cerrado');
+  const lista = plano(e.ctx.appPallets());
+  assert.deepEqual(lista.cerrados.map(p => p.id), ['P-000002', 'P-000001'], 'más reciente primero');
+  assert.deepEqual(lista.abiertos.map(p => p.id), ['P-000003', 'P-000004']);
+});
+
+test('pallets: sin hoja compartida se cierra igual; se copia al configurarla o al pedir la etiqueta', () => {
+  const e = crearEntorno({ props: { PALLETS_HOJA: 'SIN-PERMISO' } });
+  subir(e, [lec(GUIAS.dhl, 'Shipping Lot', 0)]);
+  const c = plano(e.ctx.appCerrarPallet('P-000001', 'Operador Uno'));
+  assert.equal(c.ok, true);
+  assert.equal(c.cerrado.enlace, '');
+  assert.match(c.cerrado.nota, /No se copió a la hoja compartida/);
+  e.usarCorreo('responsable@ejemplo.com');
+  assert.throws(() => e.ctx.configurarPallets('SIN-PERMISO'));
+  assert.equal(e.ctx.configurarPallets('COMPARTIDA-PRUEBA'), 'Retornos Shipping Lot/Factory');
+  assert.equal(e.props.PALLETS_HOJA, 'COMPARTIDA-PRUEBA');
+  const det = plano(e.ctx.appPallet('P-000001'));
+  assert.match(det.enlace, /COMPARTIDA-PRUEBA\/edit#gid=777&range=A2:G2$/);
+  assert.equal(det.nota, '');
+  assert.equal(compartidaFilas(e).length, 2);
+});
+
+test('pallets: cambiar el destinatario mueve el paquete si su pallet sigue abierto; si está cerrado, se anota', () => {
+  const e = crearEntorno();
+  const [a, b] = subir(e, [lec(GUIAS.dhl, 'Shipping Factory', 0), lec(GUIAS.jt, 'Shipping Factory', 1)]).paquetes;
+  const r1 = plano(e.ctx.appActualizar(a.id, { destinatario: 'Shipping Lot' }, 'Operador Uno'));
+  assert.equal(r1.pallet, 'P-000002');
+  assert.equal(celda(e, a.id, 23), 'P-000002');
+  assert.equal(plano(e.ctx.appActualizar(a.id, { destinatario: 'BringGo' }, 'Operador Uno')).pallet, '');
+  assert.equal(celda(e, a.id, 23), '');
+  e.ctx.appCerrarPallet('P-000001', 'Operador Uno');
+  const r2 = plano(e.ctx.appActualizar(b.id, { destinatario: 'Shipping Lot' }, 'Operador Uno'));
+  assert.equal(r2.pallet, 'P-000001', 'se queda en el pallet cerrado');
+  assert.match(r2.aviso, /ya está cerrado/);
+  assert.match(pallets(e).find(f => f[0] === 'P-000001')[8], new RegExp('Corregir lista: ' + b.id + ' ahora es Shipping Lot'));
+  assert.ok(bitacora(e, b.id).some(f => f[3] === 'Pallet'));
 });

@@ -275,6 +275,35 @@ test('si se recarga después de terminar (paso de la foto), vuelve a la foto', a
   await nuevo();
 });
 
+test('pallets: el inicio muestra los pallets abiertos; cerrar pide confirmar y no se puede con una entrega sin subir', async () => {
+  await pagina.waitForFunction(() => S.paso === 'entrega');
+  // Las entregas anteriores tenían paquetes de Factory y Lot: ya hay un pallet abierto de cada uno.
+  assert.ok(await pagina.isVisible('#palletsBox >> text=Pallets abiertos'));
+  const antes = await pagina.evaluate(() => S.pallets.map(p => [p.destino, p.total]));
+  assert.deepEqual(antes.map(x => x[0]).sort(), ['Shipping Factory', 'Shipping Lot']);
+  const lot = await pagina.evaluate(() => S.pallets.find(p => p.destino === 'Shipping Lot'));
+  // Con una entrega en el teléfono no se cierra.
+  await abrir('DHL');
+  await pagina.evaluate(id => pedirCerrarPallet(id), lot.id);
+  assert.ok(!(await pagina.isVisible('#btnCerrarPallet')));
+  await pagina.click('#btnTerminar');
+  await pagina.click('text=Cancelar esta entrega');
+  await pagina.waitForFunction(() => S.paso === 'entrega');
+  llamadas = [];
+  await pagina.click(`#palletsBox .pallet:has-text("${lot.id}") >> text=Cerrar pallet`);
+  assert.match(await pagina.textContent('#mbox'), new RegExp(`Cerrar el pallet ${lot.id}`));
+  await pagina.click('#btnCerrarPallet');
+  await pagina.waitForSelector('#mbox >> text=cerrado');
+  assert.deepEqual(llamadas, ['appCerrarPallet']);
+  const fila = entorno.hojas.Pallets.datos.find(f => f && f[0] === lot.id);
+  assert.equal(fila[2], 'Cerrado');
+  assert.equal(fila[6], lot.total);
+  const nuevoLot = await pagina.evaluate(() => S.pallets.find(p => p.destino === 'Shipping Lot'));
+  assert.notEqual(nuevoLot.id, lot.id);
+  assert.equal(nuevoLot.total, 0);
+  await pagina.click('#mbox >> text=Listo');
+});
+
 test('PDA sin terminador (Inputbox Mode, Terminator None): la guía se toma sola, sin Enter', async () => {
   await abrir('iMile');
   await pagina.evaluate(() => { const c = $('scan'); c.focus(); c.value = 'SINENTER0001'; c.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: 'SINENTER0001' })); });

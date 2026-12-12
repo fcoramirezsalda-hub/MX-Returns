@@ -29,7 +29,8 @@ function doGet(e){
 // Recibe {k, fn, args} como texto JSON y responde {ok, r} o {ok:false, error}.
 // Solo las funciones que usa la pantalla actual (Bloque 8). Las del flujo anterior (escanear una por una,
 // abrir/cerrar/reabrir entregas, racks y bolsas) se quitaron el 10/12/2026.
-const API_PERMITIDAS=['appInicio','appActualizar','appPendientes','appSubirEntrega'];
+// Bloque 11: pallets de Shipping Factory y Shipping Lot (Pallets.gs).
+const API_PERMITIDAS=['appInicio','appActualizar','appPendientes','appSubirEntrega','appPallets','appPallet','appCerrarPallet'];
 function doPost(e){
  const json=o=>ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
  let pedido;
@@ -49,7 +50,7 @@ function libroRetornos(){return SpreadsheetApp.openById(RETORNOS_ID);}
 function appInicio(){
  const libro=libroRetornos(),c=libro.getSheetByName('Catálogos'),n=Math.max(1,c.getLastRow()-1);
  const v=c.getRange(2,1,n,9).getDisplayValues(),col=i=>v.map(r=>r[i]).filter(String);
- return {operadores:col(8),destinatarios:col(0),paqueterias:OPCIONES.slice(0,-1),claves:clavesRegistradas(libro)};
+ return {operadores:col(8),destinatarios:col(0),paqueterias:OPCIONES.slice(0,-1),claves:clavesRegistradas(libro),pallets:palletsAbiertos(libro)};
 }
 function encabezadoRegistro(h,col,texto){if(!h.getRange(1,col).getDisplayValue())h.getRange(1,col).setValue(texto);}
 
@@ -64,7 +65,7 @@ function appActualizar(id,cambios,operador){
  try{
   const h=libro.getSheetByName('Registro'),fila=filaDeId(h,id);
   if(!fila)return {ok:false,error:'No se encontró el registro '+id};
-  const actual=h.getRange(fila,1,1,COL.entrega).getDisplayValues()[0],g=actual[COL.guia-1],entrega=actual[COL.entrega-1];
+  const actual=h.getRange(fila,1,1,COL.pallet).getDisplayValues()[0],g=actual[COL.guia-1],entrega=actual[COL.entrega-1];
   const out={ok:true,id};
   if(cambios.paqueteria){
    const p=cambios.paqueteria;
@@ -83,6 +84,7 @@ function appActualizar(id,cambios,operador){
    if(dest!==actual[COL.destinatario-1]){
     registrarBitacora(libro,id,g,'Destinatario',actual[COL.destinatario-1],dest,operador,'Cambio en app');
     h.getRange(fila,COL.destinatario).setValue(dest);
+    Object.assign(out,moverDePallet(libro,h,fila,id,g,actual[COL.pallet-1],dest,operador));
    }
    out.destinatario=dest;
   }

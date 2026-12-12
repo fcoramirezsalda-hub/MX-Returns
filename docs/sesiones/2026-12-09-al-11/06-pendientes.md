@@ -6,7 +6,7 @@
 - [ ] Pegar el `Index.html` en Apps Script (opcional: solo se usa al abrir la URL `/exec` directo).
 - [ ] Firma fija del APK antes de cualquier APK nuevo.
 - [x] ~~Quitar Shipping Lot de los destinos~~ y ~~dejar de escanear Shipping Factory~~: cancelado (12/12/2026). Factory y Lot se siguen escaneando, sin fotos, para armar sus pallets.
-- [ ] Bloque 11: pallets de Shipping Factory y Shipping Lot con etiqueta y QR (ver `docs/BLOQUES.md`). Espera aprobación.
+- [x] Bloque 11 hecho en el repositorio (12/12/2026). Falta: crear la hoja "Pallets Factory y Lot" con la cuenta de kinlu, publicar el servidor, configurar `PALLETS_HOJA` y probar un pallet real.
 - [ ] Probar subida con Wi‑Fi débil y el lector en modo Broadcast.
 
 ## Propuesta con BringGo

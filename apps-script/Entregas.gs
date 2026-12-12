@@ -167,8 +167,10 @@ function appSubirEntrega(p){
   e=leerEntregaProp(id);
   if(e.estado==='Cerrada')return resumenSubida(libro,e,null,true);
   const h=libro.getSheetByName('Registro'),u=ultimaFilaGuia(h);
-  const filas=u>=2?h.getRange(2,1,u-1,COL.llego).getDisplayValues():[];
+  const filas=u>=2?h.getRange(2,1,u-1,COL.pallet).getDisplayValues():[];
   const porRid={},porClave={};
+  // Bloque 11: los paquetes de Factory y Lot van al pallet abierto de su destino (se lee Pallets solo si hace falta).
+  let pallets=null;const palletDe=dest=>DESTINOS_PALLET.includes(dest)?palletAbierto(libro,dest,pallets=pallets||leerPallets(hojaPallets(libro)),operador).id:'';
   filas.forEach((f,i)=>{if(f[COL.rid-1])porRid[f[COL.rid-1]]=i;if(f[1]){const k=llaveDuplicado(f[1]);if(!(k in porClave))porClave[k]=i;}});
   let max=Number(props.getProperty('ULTIMO_ID')||0);
   filas.forEach(f=>{const m=/^R-(\d+)$/.exec(f[COL.id-1]);if(m)max=Math.max(max,Number(m[1]));});
@@ -181,22 +183,22 @@ function appSubirEntrega(p){
     const original={id:f[COL.id-1],fila:i+2,fecha:f[0] instanceof Date?Utilities.formatDate(f[0],'America/Mexico_City','dd/MM/yyyy'):String(f[0]).slice(0,10),paqueteria:f[2],entrega:f[COL.entrega-1]};
     paquetes.push({tipo:'duplicado',guia:it.g,lectura:it.lectura,clave:k,original});dups.push({it,k,original});return;
    }
-   max++;const idR='R-'+String(max).padStart(6,'0'),fila=new Array(COL.llego).fill('');
+   max++;const idR='R-'+String(max).padStart(6,'0'),fila=new Array(COL.pallet).fill('');
    fila[COL.fecha-1]=it.hora;fila[COL.guia-1]=it.g;fila[COL.paqueteria-1]=it.res.carrier;fila[COL.operador-1]=textoSeguro(operador);
    fila[COL.metodo-1]=it.res.metodo;fila[COL.id-1]=idR;fila[COL.destinatario-1]=it.destinatario;fila[COL.lectura-1]=it.lectura;
    fila[COL.confianza-1]=it.est.confianza;fila[COL.estado-1]=it.est.estado;fila[COL.origen-1]='PDA';fila[COL.rid-1]=it.rid;
-   fila[COL.entrega-1]=id;fila[COL.llego-1]=llego;
+   fila[COL.entrega-1]=id;fila[COL.llego-1]=llego;fila[COL.pallet-1]=palletDe(it.destinatario);
    porClave[k]=filas.length+nuevas.length;if(it.rid)porRid[it.rid]=filas.length+nuevas.length;
    nuevas.push(fila);
    paquetes.push({tipo:'registrado',id:idR,fila:u+nuevas.length,guia:it.g,paqueteria:it.res.carrier,metodo:it.res.metodo,
     estado:it.est.estado,confianza:it.est.confianza,sugerencia:it.sugerencia,destinatario:it.destinatario,
-    sugerenciaDestino:it.sugerenciaDestino,formato:it.formato,
+    sugerenciaDestino:it.sugerenciaDestino,formato:it.formato,pallet:fila[COL.pallet-1],
     fecha:Utilities.formatDate(it.hora,'America/Mexico_City','HH:mm:ss')});
   });
   if(nuevas.length){
    const f0=u+1,n=nuevas.length;
    if(f0+n-1>h.getMaxRows())h.insertRowsAfter(h.getMaxRows(),Math.max(200,n));
-   encabezadoRegistro(h,COL.rid,'ID de lectura');encabezadoRegistro(h,COL.entrega,'Entrega');encabezadoRegistro(h,COL.llego,'Llegó con');
+   encabezadoRegistro(h,COL.rid,'ID de lectura');encabezadoRegistro(h,COL.entrega,'Entrega');encabezadoRegistro(h,COL.llego,'Llegó con');encabezadoRegistro(h,COL.pallet,'Pallet');
    // Pocas escrituras para todas las filas. D, G, I y P (fórmulas) no se tocan: se escribe por tramos.
    const tramo=(c1,c2)=>nuevas.map(f=>f.slice(c1-1,c2));
    h.getRange(f0,COL.fecha,n,1).setNumberFormat('dd/MM/yyyy HH:mm:ss');
@@ -205,7 +207,7 @@ function appSubirEntrega(p){
    h.getRange(f0,COL.operador,n,1).setValues(tramo(COL.operador,COL.operador));
    h.getRange(f0,COL.metodo,n,1).setValues(tramo(COL.metodo,COL.metodo));
    h.getRange(f0,COL.rack,n,COL.lectura-COL.rack+1).setValues(tramo(COL.rack,COL.lectura));
-   h.getRange(f0,COL.confianza,n,COL.llego-COL.confianza+1).setValues(tramo(COL.confianza,COL.llego));
+   h.getRange(f0,COL.confianza,n,COL.pallet-COL.confianza+1).setValues(tramo(COL.confianza,COL.pallet));
    props.setProperty('ULTIMO_ID',String(max));
    // El 09/12/2026 tres entregas quedaron sin fecha en A (y sin mes en D) sin causa clara: se revisa y, si falta, se reescribe.
    SpreadsheetApp.flush();
@@ -245,20 +247,20 @@ function paqueteDeFila(f,fila,d){
  const conf=Number(String(f[COL.confianza-1]).replace('%',''));
  return {tipo:'registrado',id:f[COL.id-1],fila,guia:f[COL.guia-1],paqueteria:f[COL.paqueteria-1],metodo:f[COL.metodo-1],
   estado:f[COL.estado-1],confianza:f[COL.confianza-1]===''||isNaN(conf)?'':(conf>1?conf/100:conf),sugerencia:'',
-  destinatario:f[COL.destinatario-1],sugerenciaDestino:'',formato:d?paqueteriasPorFormato(f[COL.guia-1],d):[],
+  destinatario:f[COL.destinatario-1],sugerenciaDestino:'',formato:d?paqueteriasPorFormato(f[COL.guia-1],d):[],pallet:f[COL.pallet-1]||'',
   fecha:(/\d{1,2}:\d{2}:\d{2}/.exec(f[0])||[''])[0],reintento:true};
 }
 // Respuesta de la subida. En un reintento (ya cerrada) se arma desde Registro.
 function resumenSubida(libro,e,datos,reintento){
  if(!datos){
   const h=libro.getSheetByName('Registro'),u=ultimaFilaGuia(h);
-  const filas=u>=2?h.getRange(2,1,u-1,COL.llego).getDisplayValues():[],paquetes=[];
+  const filas=u>=2?h.getRange(2,1,u-1,COL.pallet).getDisplayValues():[],paquetes=[];
   filas.forEach((f,i)=>{if(f[1]&&f[COL.entrega-1]===e.id)paquetes.push(paqueteDeFila(f,i+2,null));});
   datos={conteo:contarEntrega(filas,e.id),paquetes};
  }
  const f=(e.fotos||[])[0];
  return Object.assign({ok:true,reintento:!!reintento},vistaEntrega(e,datos.conteo),
-  {paquetes:datos.paquetes,foto:f?{nombre:f.nombre,url:f.url}:null});
+  {paquetes:datos.paquetes,foto:f?{nombre:f.nombre,url:f.url}:null,pallets:palletsAbiertos(libro)});
 }
 // Claves de las guías registradas en los últimos DIAS_CLAVES días: el teléfono marca al instante un paquete que
 // ya llegó. Las filas sin fecha también se mandan. El servidor revisa contra todo Registro al subir.
