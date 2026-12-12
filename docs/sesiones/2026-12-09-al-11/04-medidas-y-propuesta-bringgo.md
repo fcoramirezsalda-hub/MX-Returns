@@ -14,7 +14,7 @@ Se revisaron las 632 lecturas que la app guardó completas (columna O), de 1 003
 ## Proceso propuesto
 
 1. Recepción en la entrada y traslado al área de recepción de retornos.
-2. Escaneo con la app de retornos. **Solo paquetes BringGo**: Shipping Factory ya no se escanea y Shipping Lot deja de llegar en 4–5 semanas (aprox. 8–15 de enero de 2027).
+2. Escaneo con la app de retornos. ~~Solo paquetes BringGo~~ (cambiado el 12/12/2026): Factory y Lot se siguen escaneando, sin fotos, para armar sus pallets (Bloque 11), y Lot sigue llegando.
 3. Cada paquete en el cuadro verde de 1.5 × 1.5 m (marcas cada 15 cm): foto de arriba y foto de lado.
 4. Al cerrar la recepción, las fotos se suben una por una en segundo plano, ligadas a su R-xxxx.
 5. Por API se manda a BringGo cada línea: Tracking, RMA tal como se leyó, paquetería, hora, fotos, medidas y tamaño sugeridos.

@@ -5,8 +5,8 @@
 - [ ] Revisar en la hoja el 2D de Estafeta escaneado como prueba, cuando se suba esa entrega.
 - [ ] Pegar el `Index.html` en Apps Script (opcional: solo se usa al abrir la URL `/exec` directo).
 - [ ] Firma fija del APK antes de cualquier APK nuevo.
-- [ ] Quitar Shipping Lot de los destinos cuando deje de llegar (aprox. 8–15 de enero de 2027).
-- [ ] Dejar de escanear Shipping Factory: la app recibe solo BringGo; aviso si una guía no está en las referencias de BringGo.
+- [x] ~~Quitar Shipping Lot de los destinos~~ y ~~dejar de escanear Shipping Factory~~: cancelado (12/12/2026). Factory y Lot se siguen escaneando, sin fotos, para armar sus pallets.
+- [ ] Bloque 11: pallets de Shipping Factory y Shipping Lot con etiqueta y QR (ver `docs/BLOQUES.md`). Espera aprobación.
 - [ ] Probar subida con Wi‑Fi débil y el lector en modo Broadcast.
 
 ## Propuesta con BringGo
