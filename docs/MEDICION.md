@@ -30,6 +30,7 @@ En una computadora también se puede probar sin APK: `npm run medicion:demo` y a
 
 - Las etiquetas se imprimen desde una computadora con `medicion/etiquetas.html`: abrir el archivo en el navegador (o `npm run medicion:demo` y http://localhost:8124/etiquetas.html), elegir el grupo e imprimir **al 100 %**. Cada etiqueta trae una regla de 50 mm para revisar la escala.
 - Los ArUco de las esquinas van **dentro** del cuadro, con la esquina de afuera del cuadro negro tocando la esquina del verde. No importa de qué lado queden girados.
+- Plano con la posición de cada ArUco: [`estacion-aruco.svg`](estacion-aruco.svg).
 - Los de las orillas también van **dentro**, con un lado del cuadro negro sobre la orilla del verde y su **centro** a la mitad del lado (ID 4–7) o a un cuarto (ID 22–29). Vista desde el frente: 0 · 22 · 4 · 23 · 1 en el frente, 1 · 24 · 5 · 25 · 2 a la derecha, 2 · 26 · 6 · 27 · 3 en el fondo y 3 · 28 · 7 · 29 a la izquierda. Con un cuadro de 1.5 m, la mitad es a 750 mm de la esquina y un cuarto a 375 mm.
 - Con los ArUco de las orillas: alcanzan 4 ArUco repartidos alrededor del cuadro, así que una esquina tapada o fuera de la foto ya no obliga a repetirla. Si un ArUco se despega o se mueve, la app lo descarta y avisa cuál es.
 - Los ArUco del poste van en la cara que mira al frente, hacia la "X".
