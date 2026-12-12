@@ -1,5 +1,5 @@
 // Escena sintética de la estación de medición, para probar el cálculo con medidas conocidas.
-// Traza un rayo por cada píxel: piso con el cuadro verde, ArUco de las esquinas, cruz de cinta, poste con sus ArUco,
+// Traza un rayo por cada píxel: piso con el cuadro verde, ArUco del piso, cruz de cinta, poste con sus ArUco,
 // el paquete (caja girada con etiqueta y cinta) y una pared con estantes de fondo. Sin dependencias.
 'use strict';
 const zlib = require('zlib');
@@ -29,18 +29,21 @@ function pseudo(x, y) { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.545
 function crearEscena(opciones) {
   const est = opciones.est || Medir.estacion();
   const g = Medir.geometriaEstacion(est);
-  const caja = opciones.caja; // { x, y, largo, ancho, alto, angulo (grados) }
+  const caja = opciones.caja || null; // { x, y, largo, ancho, alto, angulo (grados) }; null = cuadro vacío
   const giros = opciones.giros || {};
   const bits = {};
-  for (let id = 0; id <= 21; id++) bits[id] = bitsAruco(id);
+  for (let id = 0; id <= 49; id++) bits[id] = bitsAruco(id);
+  // sinPiso: ArUco del piso que no están (rotos o tapados); mover: { id: [dx, dy] } ArUco despegados (mm).
+  const idsPiso = opciones.sinPiso ? g.idsPiso.filter(id => !opciones.sinPiso.includes(id)) : g.idsPiso;
   const S = est.cuadro, t = est.esquina, P = est.poste;
   const poste = { x0: g.poste.x - 45, x1: g.poste.x + 45, y0: g.poste.y, y1: g.poste.y + 90, z1: 1850 };
-  const a = (caja.angulo || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+  const a = caja ? (caja.angulo || 0) * Math.PI / 180 : 0, ca = Math.cos(a), sa = Math.sin(a);
 
   function colorPiso(x, y) {
-    // ArUco de las esquinas con margen blanco de 10 mm (etiqueta).
-    for (let id = 0; id <= 3; id++) {
-      const e = g.esquinas[id];
+    // ArUco del piso con margen blanco de 10 mm (etiqueta).
+    for (const id of idsPiso) {
+      const d = (opciones.mover && opciones.mover[id]) || [0, 0];
+      const e = { x0: g.piso[id].x0 + d[0], y0: g.piso[id].y0 + d[1] };
       if (x >= e.x0 - 10 && x <= e.x0 + t + 10 && y >= e.y0 - 10 && y <= e.y0 + t + 10) {
         if (x < e.x0 || x > e.x0 + t || y < e.y0 || y > e.y0 + t) return [235, 235, 230];
         // s a lo largo de x; t del ArUco "de arriba hacia abajo" va hacia el frente (−y) visto desde arriba.
@@ -90,6 +93,7 @@ function crearEscena(opciones) {
 
   // Intersección del rayo con la caja girada: método de placas en coordenadas de la caja.
   function golpeCaja(o, d) {
+    if (!caja) return null;
     const ox = o[0] - caja.x, oy = o[1] - caja.y;
     const lo = [ox * ca + oy * sa, -ox * sa + oy * ca, o[2]];
     const ld = [d[0] * ca + d[1] * sa, -d[0] * sa + d[1] * ca, d[2]];
@@ -143,10 +147,12 @@ function crearEscena(opciones) {
   return { trazar, est };
 }
 
-// Foto sintética: cam = { ancho, alto, f, C: [x, y, z], rumbo, incl, alabeo } (ángulos en grados).
+// Foto sintética: cam = { ancho, alto, f, C: [x, y, z], rumbo, incl, alabeo, k1, k2 } (ángulos en grados;
+// k1, k2: distorsión del lente como en Geo.lente).
 function foto(escena, cam, opciones) {
   const o = Object.assign({ muestreo: 2, ruido: 3 }, opciones);
   const w = cam.ancho, h = cam.alto;
+  const len = Geo.lente(cam.k1, cam.k2, w, h);
   const R = Geo.rotacion(cam.rumbo * Math.PI / 180, cam.incl * Math.PI / 180, (cam.alabeo || 0) * Math.PI / 180);
   const c = { f: cam.f, cx: (w - 1) / 2, cy: (h - 1) / 2, R, C: cam.C };
   const data = new Uint8ClampedArray(w * h * 4);
@@ -156,7 +162,8 @@ function foto(escena, cam, opciones) {
       let r = 0, g = 0, b = 0;
       for (let i = 0; i < m; i++) {
         for (let j = 0; j < m; j++) {
-          const d = Geo.rayo(c, x + (j + 0.5) / m - 0.5, y + (i + 0.5) / m - 0.5);
+          const q = len.corregir({ x: x + (j + 0.5) / m - 0.5, y: y + (i + 0.5) / m - 0.5 });
+          const d = Geo.rayo(c, q.x, q.y);
           const col = escena.trazar(cam.C, d);
           r += col[0]; g += col[1]; b += col[2];
         }
@@ -187,4 +194,19 @@ function camaraLado(est, extra) {
   return Object.assign({ ancho: 1600, alto: 1200, f: 1250, C: [g.marca.x + 30, g.marca.y - 20, 1210], rumbo: -17, incl: 9, alabeo: 1.5 }, extra);
 }
 
-module.exports = { crearEscena, foto, png, bitsAruco, camaraArriba, camaraLado };
+// Fotos para calibrar la cámara, como pide la app: dos desde arriba (una girada) y desde las esquinas, en diagonal.
+function camarasCalibracion(est, extra) {
+  const S = est.cuadro, m = S / 2;
+  const vistas = [
+    { C: [m, m, 2000], rumbo: 0, incl: 89, alabeo: 0 },
+    { C: [m + 150, m - 100, 1800], rumbo: 25, incl: 85, alabeo: 30 },
+    { C: [-350, -350, 1800], rumbo: 45, incl: 58, alabeo: 2 },
+    { C: [S + 350, -350, 1750], rumbo: -45, incl: 56, alabeo: -3 },
+    { C: [S + 350, S + 350, 1800], rumbo: -135, incl: 58, alabeo: 1 },
+    { C: [-350, S + 350, 1750], rumbo: 135, incl: 57, alabeo: 4 },
+    { C: [m, -650, 1700], rumbo: 0, incl: 52, alabeo: 0 }
+  ];
+  return vistas.map(v => Object.assign({ ancho: 1600, alto: 1200, f: 1250 }, v, extra));
+}
+
+module.exports = { crearEscena, foto, png, bitsAruco, camaraArriba, camaraLado, camarasCalibracion };

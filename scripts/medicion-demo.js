@@ -1,5 +1,6 @@
 // Sirve la app de medición (carpeta medicion/) en http://localhost:8124 para probarla en un navegador.
-// Con --fotos genera antes dos fotos sintéticas de la estación (tests/medicion-escena.js) en medicion-fotos-demo/.
+// Con --fotos genera antes dos fotos sintéticas de la estación (tests/medicion-escena.js) en medicion-fotos-demo/,
+// y en medicion-fotos-demo/calibracion/ siete fotos del cuadro vacío con un lente de barril, para probar "Calibrar cámara".
 // Correr con: npm run medicion:demo   (o: node scripts/medicion-demo.js --fotos)
 'use strict';
 const http = require('http');
@@ -31,13 +32,28 @@ function generarFotos(carpeta) {
   return carpeta;
 }
 
+// Fotos del cuadro vacío desde varios ángulos, con lente de barril (k1 = −0.12, k2 = 0.03), para "Calibrar cámara".
+function generarFotosCalibracion(carpeta, cuantas) {
+  const E = require('../tests/medicion-escena.js');
+  const Medir = require('../medicion/medir.js');
+  const est = Medir.estacion();
+  const escena = E.crearEscena({ est, caja: null });
+  fs.mkdirSync(carpeta, { recursive: true });
+  return E.camarasCalibracion(est, { k1: -0.12, k2: 0.03 }).slice(0, cuantas || 7).map((c, i) => {
+    const archivo = path.join(carpeta, `calibracion-${i + 1}.png`);
+    fs.writeFileSync(archivo, E.png(E.foto(escena, c, { muestreo: 1 })));
+    return archivo;
+  });
+}
+
 if (require.main === module) {
   if (process.argv.includes('--fotos')) {
     const c = generarFotos(path.join(__dirname, '..', 'medicion-fotos-demo'));
-    console.log('Fotos sintéticas en ' + c + ' (caja de 45 × 32 × 28 cm).');
+    generarFotosCalibracion(path.join(c, 'calibracion'));
+    console.log('Fotos sintéticas en ' + c + ' (caja de 45 × 32 × 28 cm; en calibracion/, 7 fotos para "Calibrar cámara").');
   }
   const puerto = Number(process.env.PUERTO) || 8124;
   crearServidor().listen(puerto, () => console.log(`MedicionMX en http://localhost:${puerto}`));
 }
 
-module.exports = { crearServidor, generarFotos };
+module.exports = { crearServidor, generarFotos, generarFotosCalibracion };

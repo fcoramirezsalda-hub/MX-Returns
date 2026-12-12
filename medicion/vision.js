@@ -212,15 +212,27 @@
   }
 
   // Promedio de |gradiente · normal| a lo largo del segmento a→b (sin las puntas). null si sale de la imagen.
-  function bordeEnSegmento(G, a, b) {
-    const L = Math.hypot(b.x - a.x, b.y - a.y);
+  // Fuerza media del borde a lo largo del segmento a→b (sin las puntas). Con mapa (ideal → foto, por el lente),
+  // a y b son puntos ideales y el segmento se sigue como la curva que deja el lente en la foto.
+  function bordeEnSegmento(G, a, b, mapa) {
+    const m_ = mapa || (p => p);
+    const A = m_(a), B = m_(b);
+    const L = Math.hypot(B.x - A.x, B.y - A.y);
     if (L < 6) return null;
-    const nx = -(b.y - a.y) / L, ny = (b.x - a.x) / L;
     const n = Math.max(5, Math.round(L / 2));
     let s = 0, k = 0;
     for (let i = 0; i < n; i++) {
       const t = 0.1 + 0.8 * i / (n - 1);
-      const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+      let x, y, tx, ty;
+      if (mapa) {
+        const p = m_({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+        const q = m_({ x: a.x + (b.x - a.x) * (t + 0.01), y: a.y + (b.y - a.y) * (t + 0.01) });
+        const d = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+        x = p.x; y = p.y; tx = (q.x - p.x) / d; ty = (q.y - p.y) / d;
+      } else {
+        x = a.x + (b.x - a.x) * t; y = a.y + (b.y - a.y) * t; tx = (b.x - a.x) / L; ty = (b.y - a.y) / L;
+      }
+      const nx = -ty, ny = tx;
       if (x < 1 || y < 1 || x > G.w - 2 || y > G.h - 2) continue;
       // El máximo en ±1 px a lo largo de la normal: tolera media imprecisión del modelo.
       let m = 0;
@@ -233,15 +245,18 @@
     return k >= n * 0.6 ? s / k : null;
   }
 
+
   // ---------- Piso rectificado y máscara de la caja ----------
 
   // Imagen del piso vista desde arriba: cada píxel es un cuadrito de res mm. Hpiso lleva mm del piso → píxel de la foto.
+  // Hpiso: homografía piso→foto, o una función que lleve un punto del piso a la foto (por ejemplo, pasando por el lente).
   function rectificar(img, Hpiso, x0, y0, ancho, alto, res, Geo) {
+    const aFoto = typeof Hpiso === 'function' ? Hpiso : q => Geo.aplicarH(Hpiso, q);
     const w = Math.round(ancho / res), h = Math.round(alto / res);
     const out = new Uint8ClampedArray(w * h * 4), d = img.data, W = img.width, Hh = img.height;
     for (let j = 0; j < h; j++) {
       for (let i = 0; i < w; i++) {
-        const p = Geo.aplicarH(Hpiso, { x: x0 + (i + 0.5) * res, y: y0 + (j + 0.5) * res });
+        const p = aFoto({ x: x0 + (i + 0.5) * res, y: y0 + (j + 0.5) * res });
         const o = (j * w + i) * 4;
         if (!(p.x >= 0 && p.y >= 0 && p.x <= W - 1.001 && p.y <= Hh - 1.001)) { out[o + 3] = 0; continue; }
         const xi = p.x | 0, yi = p.y | 0, fx = p.x - xi, fy = p.y - yi;

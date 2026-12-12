@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const CLAVE_EST = 'medicion.estacion', CLAVE_FOCAL = 'medicion.focales', CLAVE_SIG = 'medicion.siguiente';
+  const CLAVE_EST = 'medicion.estacion', CLAVE_FOCAL = 'medicion.focales', CLAVE_SIG = 'medicion.siguiente', CLAVE_CALIB = 'medicion.calibracion';
 
   // ---------- Texto seguro ----------
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -77,21 +77,27 @@
   }
   const aBlob = (cv, q) => new Promise(ok => cv.toBlob(ok, 'image/jpeg', q));
 
+  // Foto elegida → canvas reducido al tamaño de proceso y sus píxeles.
+  async function reducirFoto(archivo) {
+    const im = await cargarImagen(archivo);
+    const w0 = im.width, h0 = im.height, k = Math.min(1, est.maxLado / Math.max(w0, h0));
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(w0 * k); cv.height = Math.round(h0 * k);
+    const cx = cv.getContext('2d');
+    cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
+    cx.drawImage(im, 0, 0, cv.width, cv.height);
+    if (im.close) im.close();
+    return { cv, w0, h0, datos: cx.getImageData(0, 0, cv.width, cv.height) };
+  }
+
   async function alElegirFoto(archivo) {
     const cual = tomando;
     if (!archivo || !cual) return;
+    if (cual === 'calib') return fotoCalibracion(archivo);
     espera('Procesando la foto de ' + cual + '…');
     try {
-      const im = await cargarImagen(archivo);
-      const w0 = im.width, h0 = im.height, k = Math.min(1, est.maxLado / Math.max(w0, h0));
-      const cv = document.createElement('canvas');
-      cv.width = Math.round(w0 * k); cv.height = Math.round(h0 * k);
-      const cx = cv.getContext('2d');
-      cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
-      cx.drawImage(im, 0, 0, cv.width, cv.height);
-      if (im.close) im.close();
+      const { cv, w0, h0, datos } = await reducirFoto(archivo);
       const blob = await aBlob(cv, 0.92);
-      const datos = cx.getImageData(0, 0, cv.width, cv.height);
       actual[cual] = { canvas: cv, blob, rev: null, original: [w0, h0] };
       actual.resultado = null;
       const rev = await llamar({ tipo: 'foto', cual, img: { width: datos.width, height: datos.height, data: datos.data }, estacion: est, focalRespaldo: focalRespaldo() });
@@ -137,13 +143,8 @@
       if (cerrar) g.closePath();
       g.stroke(); g.setLineDash([]);
     };
-    const usados = cual === 'arriba' ? [0, 1, 2, 3] : null;
-    (rev.marcadores || []).forEach(m => {
-      const util = usados ? usados.includes(m.id) : (m.id >= est.poste.idMin && m.id <= est.poste.idMax);
-      linea(m.esquinas, util ? '#34a853' : '#9aa0a6', 3, true);
-      g.fillStyle = util ? '#34a853' : '#9aa0a6'; g.font = 'bold 16px Arial';
-      g.fillText(String(m.id), m.esquinas[0].x * k + 3, m.esquinas[0].y * k - 4);
-    });
+    const usados = cual === 'arriba' ? Medir.geometriaEstacion(est).idsPiso : null;
+    marcarArucos(g, k, rev.marcadores, m => (usados ? usados.includes(m.id) && !(rev.descartados || []).includes(m.id) : (m.id >= est.poste.idMin && m.id <= est.poste.idMax)), linea);
     if (cual === 'arriba') {
       if (res && res.dibujo) {
         linea(res.dibujo.arriba.huella, '#fbbc04', 3, true, true);
@@ -159,7 +160,8 @@
     let clase = 'ok', txt;
     if (!rev.ok) { clase = 'err'; txt = '❌ ' + (rev.error || 'No se pudo revisar la foto.'); }
     else if (cual === 'arriba') {
-      txt = `✅ Esquinas 4/4 · error ${fmt(rev.errorEsquinasMm, 1)} mm · PDA a ${fmt(rev.alturaCamara / 1000, 2)} m, ${fmt(rev.inclinacion, 0)}° de inclinación`;
+      txt = `✅ ArUco del piso ${rev.piso.length}/${rev.pisoTotal} · error ${fmt(rev.errorEsquinasMm, 1)} mm · PDA a ${fmt(rev.alturaCamara / 1000, 2)} m, ${fmt(rev.inclinacion, 0)}° de inclinación` +
+        (rev.lente ? ' · lente corregido' : '');
     } else {
       const total = est.poste.idMax - est.poste.idMin + 1;
       txt = `✅ Poste ${rev.poste.length}/${total} · error ${fmt(rev.errorPostePx, 1)} px · PDA a ${fmt(rev.alturaCamara / 1000, 2)} m, ${fmt(rev.inclinacion, 0)}° hacia abajo`;
@@ -173,6 +175,16 @@
   }
 
   const fmt = (v, d) => (v == null || isNaN(v) ? '—' : Number(v).toFixed(d));
+
+  // ArUco leídos sobre la foto: en verde los que se usan, en gris los demás.
+  function marcarArucos(g, k, marcadores, util, linea) {
+    (marcadores || []).forEach(m => {
+      const u = util(m);
+      linea(m.esquinas, u ? '#34a853' : '#9aa0a6', 3, true);
+      g.fillStyle = u ? '#34a853' : '#9aa0a6'; g.font = 'bold 16px Arial';
+      g.fillText(String(m.id), m.esquinas[0].x * k + 3, m.esquinas[0].y * k - 4);
+    });
+  }
 
   function pintarResultado() {
     const r = actual.resultado, md = $('medidas').children;
@@ -366,6 +378,7 @@
     ['poste.lado', 'Poste en la esquina del fondo', null, ['derecha', 'izquierda']],
     ['poste.fueraX', 'Poste: de la orilla del cuadro al centro de su cara (mm)', 'Hacia afuera del cuadro, de lado (+ = fuera).'],
     ['poste.fueraY', 'Poste: de la orilla del fondo a la cara con ArUco (mm)', 'Hacia atrás (+ = fuera del cuadro).'],
+    ['piso.porLado', 'ArUco extra en cada orilla del cuadro', '0 = solo las esquinas · 1 = a la mitad (ID 4–7) · 3 = a la mitad y a un cuarto (ID 4–7 y 22–29). Del mismo tamaño que los de las esquinas.', [0, 1, 3]],
     ['marca.distancia', '"X" del PDA: distancia a la orilla del frente (mm)', 'En línea con el poste.'],
     ['altoCamara', 'Altura aproximada del PDA en la foto de lado (mm)'],
     ['maxLado', 'Tamaño de proceso de la foto (px del lado mayor)', 'Más grande es más preciso y más lento.'],
@@ -374,15 +387,18 @@
     ['verde.tonoMin', 'Verde del piso: tono mínimo (°)'],
     ['verde.tonoMax', 'Verde del piso: tono máximo (°)'],
     ['verde.satMin', 'Verde del piso: saturación mínima (0–1)'],
-    ['aperturaMm', 'Ignorar tiras de cinta más angostas que 2 × (mm)']
+    ['aperturaMm', 'Ignorar tiras de cinta más angostas que 2 × (mm)'],
+    ['focal', 'Focal de la cámara (× lado mayor de la foto)', 'La pone "Calibrar cámara". Vacío = se calcula con la foto de lado.'],
+    ['lente.k1', 'Lente: k1', 'La pone "Calibrar cámara". 0 = sin corregir.'],
+    ['lente.k2', 'Lente: k2']
   ];
   const leer = (o, ruta) => ruta.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
   function pintarAjustes() {
     $('ajustes').innerHTML = AJUSTES.map(([ruta, etq, ayuda, opciones], i) => {
       const v = leer(est, ruta);
       const control = opciones
-        ? `<select id="aj${i}" style="font-size:16px;padding:8px">${opciones.map(op => `<option ${op === v ? 'selected' : ''}>${op}</option>`).join('')}</select>`
-        : `<input id="aj${i}" type="number" step="any" value="${esc(v)}">`;
+        ? `<select id="aj${i}" style="font-size:16px;padding:8px">${opciones.map(op => `<option ${String(op) === String(v) ? 'selected' : ''}>${op}</option>`).join('')}</select>`
+        : `<input id="aj${i}" type="number" step="any" value="${v == null ? '' : esc(v)}">`;
       return `<label for="aj${i}">${esc(etq)}</label>${control}${ayuda ? `<small>${esc(ayuda)}</small>` : ''}`;
     }).join('');
     const l = focales(), fr = focalRespaldo();
@@ -390,12 +406,13 @@
       ? `Focal aprendida: ${fr.toFixed(4)} × lado mayor (mediana de ${l.length} fotos de lado buenas). Se usa en la foto de arriba cuando falta la de lado.`
       : `Aún no hay focal aprendida (${l.length} de 3 fotos de lado buenas).`;
     $('dondeCopia2').textContent = Almacen.dondeSeCopia();
+    pintarCalibracion();
   }
   function guardarAjustes() {
     const cambios = {};
     AJUSTES.forEach(([ruta, , , opciones], i) => {
       const el = $('aj' + i);
-      const v = opciones ? el.value : parseFloat(el.value);
+      const v = opciones ? (typeof opciones[0] === 'number' ? Number(el.value) : el.value) : parseFloat(el.value);
       if (!opciones && !isFinite(v)) return;
       const partes = ruta.split('.');
       let o = cambios;
@@ -412,6 +429,94 @@
     localStorage.removeItem(CLAVE_EST); est = leerEstacion(); pintarAjustes();
   }
   function olvidarFocal() { localStorage.removeItem(CLAVE_FOCAL); pintarAjustes(); }
+
+  // ---------- Calibrar cámara ----------
+  // Se guardan solo los puntos de cada foto (no la imagen), así sobreviven a cerrar la app.
+  let calibResultado = null;
+  function obsCalib() { try { return JSON.parse(localStorage.getItem(CLAVE_CALIB) || '[]'); } catch (e) { return []; } }
+
+  async function fotoCalibracion(archivo) {
+    espera('Buscando los ArUco del piso…');
+    try {
+      const { cv, datos } = await reducirFoto(archivo);
+      const o = await llamar({ tipo: 'calibFoto', img: { width: datos.width, height: datos.height, data: datos.data }, estacion: est });
+      // Dibujo: la foto con los ArUco que leyó.
+      const c = $('cvCalib'), k = Math.min(1, 1000 / Math.max(cv.width, cv.height));
+      c.width = Math.round(cv.width * k); c.height = Math.round(cv.height * k);
+      const g = c.getContext('2d');
+      g.drawImage(cv, 0, 0, c.width, c.height);
+      const linea = (pts, color, ancho) => { g.beginPath(); g.strokeStyle = color; g.lineWidth = ancho; pts.forEach((p, i) => (i ? g.lineTo(p.x * k, p.y * k) : g.moveTo(p.x * k, p.y * k))); g.closePath(); g.stroke(); };
+      const ids = Medir.geometriaEstacion(est).idsPiso;
+      marcarArucos(g, k, o.marcadores, m => ids.includes(m.id), linea);
+      $('fCalib').style.display = 'block';
+      if (o.ok) {
+        const l = obsCalib();
+        l.push({ ok: true, ancho: o.ancho, alto: o.alto, ids: o.ids, cubre: o.cubre, puntos: o.puntos });
+        localStorage.setItem(CLAVE_CALIB, JSON.stringify(l.slice(-20)));
+        calibResultado = null;
+        aviso(`Foto ${l.length}: ${o.ids.length} ArUco del piso.`);
+      } else aviso('No sirve: ' + o.error, 6000);
+    } catch (e) {
+      aviso('Error: ' + e.message, 6000);
+    } finally { espera(''); pintarCalibracion(); }
+  }
+
+  async function calcularCalibracion() {
+    const l = obsCalib();
+    espera(`Calibrando con ${l.length} fotos…`);
+    try {
+      calibResultado = await llamar({ tipo: 'calibrar', obs: l, estacion: est });
+    } catch (e) { calibResultado = { ok: false, error: e.message }; } finally { espera(''); pintarCalibracion(); }
+  }
+
+  function guardarCalibracion() {
+    const r = calibResultado;
+    if (!r || !r.ok) return;
+    let cambios = {};
+    try { cambios = JSON.parse(localStorage.getItem(CLAVE_EST) || '{}') || {}; } catch (e) { cambios = {}; }
+    if (r.focalSegura) cambios.focal = r.focal; else delete cambios.focal;
+    cambios.lente = { k1: r.k1, k2: r.k2 };
+    localStorage.setItem(CLAVE_EST, JSON.stringify(cambios));
+    est = leerEstacion();
+    aviso('Calibración guardada: las fotos nuevas se corrigen con ella.');
+    pintarAjustes();
+  }
+  function quitarCalibracion() {
+    if (!confirm('¿Quitar la calibración de la cámara (focal y lente)?')) return;
+    let cambios = {};
+    try { cambios = JSON.parse(localStorage.getItem(CLAVE_EST) || '{}') || {}; } catch (e) { cambios = {}; }
+    delete cambios.focal; delete cambios.lente;
+    localStorage.setItem(CLAVE_EST, JSON.stringify(cambios));
+    est = leerEstacion(); calibResultado = null; pintarAjustes();
+  }
+  function borrarFotosCalib() {
+    if (!confirm('¿Borrar las fotos de calibración tomadas?')) return;
+    localStorage.removeItem(CLAVE_CALIB); calibResultado = null; $('fCalib').style.display = 'none'; pintarCalibracion();
+  }
+  function quitarFotoCalib(i) {
+    const l = obsCalib(); l.splice(i, 1);
+    localStorage.setItem(CLAVE_CALIB, JSON.stringify(l)); calibResultado = null; pintarCalibracion();
+  }
+
+  function pintarCalibracion() {
+    const l = obsCalib(), r = calibResultado, lenteHoy = est.lente && (est.lente.k1 || est.lente.k2);
+    $('nCalib').textContent = `${l.length} fotos`;
+    $('hoyCalib').innerHTML = lenteHoy
+      ? `<span class="chip ok">Calibrada</span> focal ${est.focal ? fmt(est.focal, 4) : 'de la foto de lado'} · k1 ${fmt(est.lente.k1, 4)} · k2 ${fmt(est.lente.k2, 4)}`
+      : '<span class="chip warn">Sin calibrar</span> el lente no se corrige.';
+    $('lCalib').innerHTML = l.map((o, i) => `<div class="fila" style="margin-top:4px"><span>Foto ${i + 1}: ${o.ids.length} ArUco, cubre ${Math.round(o.cubre * 100)}% de la foto${r && r.ok && r.porVista && r.porVista[i] ? `, ${r.porVista[i].inclinacion}° · ${r.porVista[i].errorPx} px` : ''}</span><button class="btn lite" style="flex:0 0 70px;padding:6px" onclick="App.quitarFotoCalib(${i})">Quitar</button></div>`).join('');
+    $('bCalibCalc').disabled = l.length < 4;
+    let html = '';
+    if (r && !r.ok) html = `<span class="chip err">${esc(r.error)}</span>`;
+    else if (r) {
+      html = `<b>${r.focalSegura ? `Focal ${fmt(r.focal, 4)}` : 'Focal sin definir'} · k1 ${fmt(r.k1, 4)} · k2 ${fmt(r.k2, 4)}</b><br>` +
+        esc(`Error ${r.errorPx} px con el lente corregido (sin corregir: ${r.errorSinLentePx} px). El lente mueve ${r.desplazamientoEsquinaPx} px las esquinas de una foto de 2000 px.`) +
+        (r.avisos.length ? '<br>⚠️ ' + r.avisos.map(esc).join('<br>⚠️ ') : '');
+    }
+    $('rCalib').innerHTML = html;
+    $('bCalibGuardar').style.display = r && r.ok ? 'block' : 'none';
+    $('bCalibQuitar').style.display = lenteHoy ? 'block' : 'none';
+  }
 
   // ---------- Vistas ----------
   function vista(v) {
@@ -448,6 +553,9 @@
     pintarResultado();
   }
 
-  window.App = { vista, tomar, guardar, nuevo, exportar, exportarCsv, borrarTodo, guardarAjustes, restablecer, olvidarFocal };
+  window.App = {
+    vista, tomar, guardar, nuevo, exportar, exportarCsv, borrarTodo, guardarAjustes, restablecer, olvidarFocal,
+    calcularCalibracion, guardarCalibracion, quitarCalibracion, borrarFotosCalib, quitarFotoCalib
+  };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();

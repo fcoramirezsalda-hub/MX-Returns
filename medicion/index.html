@@ -161,6 +161,22 @@ tr.sel{background:#e8f0fe}
     </div>
   </div>
   <div class="card">
+    <p class="lbl"><span>Calibrar cámara</span><span id="nCalib"></span></p>
+    <div class="det" id="hoyCalib" style="margin:0 0 6px"></div>
+    <p class="guia">Una vez por PDA, para corregir la curvatura del lente. Cuadro <b>vacío</b>, sin zoom, el PDA en la misma posición (vertical u horizontal) que al medir. Toma 8 a 10 fotos con todos los ArUco del piso que se pueda, llenando la foto:
+    2 recto desde arriba (una con el PDA girado) y 1 o 2 desde <b>cada esquina</b> del cuadro, inclinadas unos 30–45° y viéndolo en diagonal.</p>
+    <button class="btn" onclick="App.tomar('calib')">📷 Agregar foto de calibración</button>
+    <div class="foto" id="fCalib"><canvas id="cvCalib"></canvas></div>
+    <div class="det" id="lCalib"></div>
+    <div class="fila" style="margin-top:8px">
+      <button class="btn gray" onclick="App.borrarFotosCalib()">Borrar fotos</button>
+      <button class="btn" id="bCalibCalc" onclick="App.calcularCalibracion()">Calcular</button>
+    </div>
+    <div class="det" id="rCalib"></div>
+    <button class="btn ok" id="bCalibGuardar" style="margin-top:8px;display:none" onclick="App.guardarCalibracion()">Guardar calibración</button>
+    <button class="btn lite" id="bCalibQuitar" style="margin-top:8px;display:none" onclick="App.quitarCalibracion()">Quitar calibración</button>
+  </div>
+  <div class="card">
     <p class="lbl">Cámara del PDA</p>
     <div class="det" id="focalInfo"></div>
     <button class="btn lite" style="margin-top:8px" onclick="App.olvidarFocal()">Olvidar la focal aprendida</button>
@@ -183,6 +199,7 @@ tr.sel{background:#e8f0fe}
 <script src="geometria.js"></script>
 <script src="vision.js"></script>
 <script src="medir.js"></script>
+<script src="calibrar.js"></script>
 <script src="servicio.js"></script>
 <script src="almacen.js"></script>
 <script src="app.js"></script>

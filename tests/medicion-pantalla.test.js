@@ -7,13 +7,14 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { chromium, devices } = require('playwright');
-const { crearServidor, generarFotos } = require('../scripts/medicion-demo.js');
+const { crearServidor, generarFotos, generarFotosCalibracion } = require('../scripts/medicion-demo.js');
 const { leerZip, analizar, resumen } = require('../scripts/medicion-analizar.js');
 
-let servidor, base, navegador, fotos;
+let servidor, base, navegador, fotos, fotosCalib;
 
 test.before(async () => {
   fotos = generarFotos(fs.mkdtempSync(path.join(os.tmpdir(), 'medicion-')));
+  fotosCalib = generarFotosCalibracion(path.join(fotos, 'calibracion'), 5);
   servidor = crearServidor();
   await new Promise(r => servidor.listen(0, r));
   base = `http://127.0.0.1:${servidor.address().port}/`;
@@ -39,7 +40,7 @@ test('medir una caja con las dos fotos, guardar y exportar', { timeout: 180000 }
   assert.strictEqual(await page.inputValue('#paquete'), 'R-000123');
 
   await tomarFoto(page, '#bArriba', path.join(fotos, 'arriba.png'));
-  assert.match(await page.textContent('#eArriba'), /Esquinas 4\/4/);
+  assert.match(await page.textContent('#eArriba'), /ArUco del piso 16\/16/);
   await tomarFoto(page, '#bLado', path.join(fotos, 'lado.png'));
   assert.match(await page.textContent('#eLado'), /Poste \d+\/11/);
 
@@ -82,6 +83,20 @@ test('medir una caja con las dos fotos, guardar y exportar', { timeout: 180000 }
   await page.fill('#aj1', '91');
   await page.click('text=Guardar ajustes');
   assert.strictEqual(await page.inputValue('#aj1'), '91');
+  await page.click('text=Valores de fábrica');
+
+  // Calibrar cámara: 5 fotos del cuadro vacío con lente de barril → calcular → guardar.
+  page.on('dialog', d => d.accept());
+  assert.match(await page.textContent('#hoyCalib'), /Sin calibrar/);
+  for (const f of fotosCalib) await tomarFoto(page, 'text=Agregar foto de calibración', f);
+  assert.match(await page.textContent('#nCalib'), /5 fotos/);
+  await page.click('#bCalibCalc');
+  await page.waitForSelector('#bCalibGuardar', { state: 'visible', timeout: 60000 });
+  assert.match(await page.textContent('#rCalib'), /Focal 0\.7[5-9]/);
+  await page.click('#bCalibGuardar');
+  assert.match(await page.textContent('#hoyCalib'), /Calibrada/);
+  const est = await page.evaluate(() => JSON.parse(localStorage.getItem('medicion.estacion')));
+  assert.ok(est.lente.k1 < -0.05 && Math.abs(est.focal - 0.78) < 0.02, JSON.stringify(est));
 
   assert.deepStrictEqual(errores, []);
   await ctx.close();

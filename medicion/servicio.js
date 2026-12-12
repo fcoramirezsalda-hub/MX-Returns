@@ -2,7 +2,9 @@
 // Lo usa el worker (trabajador.js) y, si el navegador no deja usar workers, la misma pantalla.
 (function (raiz) {
   'use strict';
-  const Medir = typeof module !== 'undefined' && module.exports ? require('./medir.js') : raiz.Medir;
+  const esNode = typeof module !== 'undefined' && module.exports;
+  const Medir = esNode ? require('./medir.js') : raiz.Medir;
+  const Calibrar = esNode ? require('./calibrar.js') : raiz.Calibrar;
 
   // fotos: { arriba, lado } (imágenes ya reducidas) que se guardan entre llamadas.
   function atender(m, fotos) {
@@ -14,10 +16,11 @@
         const lado = Math.max(m.img.width, m.img.height);
         const a = Medir.medirArriba(m.img, est, { focal: m.focalRespaldo ? m.focalRespaldo * lado : null });
         const r = {
-          ok: a.ok, error: a.error || null, avisos: a.avisos, esquinas: a.esquinasVistas, marcadores: a.marcadoresDetalle,
+          ok: a.ok, error: a.error || null, avisos: a.avisos, esquinas: a.esquinasVistas, piso: a.pisoVistos, pisoTotal: a.pisoTotal,
+          descartados: a.descartados || [], lente: !a.lente.nula, marcadores: a.marcadoresDetalle,
           errorEsquinasMm: a.errorEsquinasMm, inclinacion: a.inclinacion, alturaCamara: a.alturaCamara
         };
-        if (a.ok) r.contorno = Medir.huella(a, 0).esquinas.map(p => Medir.aImagen(a.camara, p, 0));
+        if (a.ok) r.contorno = Medir.huella(a, 0).esquinas.map(p => Medir.aImagen(a.camara, p, 0, a.lente));
         return r;
       }
       const l = Medir.calibrarLado(m.img, est, {});
@@ -33,6 +36,9 @@
       return r;
     }
     if (m.tipo === 'limpiar') { fotos.arriba = fotos.lado = null; return null; }
+    // Calibrar cámara: cada foto da sus puntos (sin guardar la imagen) y al final se calcula con todos.
+    if (m.tipo === 'calibFoto') { const o = Calibrar.observar(m.img, est); delete o.H; return o; }
+    if (m.tipo === 'calibrar') return Calibrar.calibrar(m.obs);
     throw new Error('Pedido desconocido: ' + m.tipo);
   }
 

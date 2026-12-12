@@ -232,9 +232,10 @@ Pedido de Francisco (sesión del 11/12/2026): medir los paquetes con dos fotos d
 - [x] Pantalla de prueba: láser o teclado para el R-xxxxxx, fotos con lo detectado dibujado encima, medida a mano con la diferencia, resumen de la prueba (porcentaje ≤ 2 cm, error medio, peor caso) y exportación a `.zip`. Prueba: `npm run test:medicion-pantalla`.
 - [x] APK aparte, **MedicionMX** (`mx.retornos.medicion`, `medicion-app/`): workflow **APK MedicionMX** y `descargas/MedicionMX.apk`. Compilado y revisado (paquete, permisos y pantalla adentro); falta instalarlo en un PDA.
 - [x] `npm run medicion:analizar -- archivo.zip`: vuelve a calcular en la PC con las mismas fotos y saca el error contra la medida a mano.
-- [ ] Imprimir y medir las etiquetas; armar la estación; pasar a Ajustes las medidas reales (poste y "X").
+- [x] ArUco en las orillas del cuadro (3 por lado: ID 4–7 y 22–29) para más puntos y para seguir midiendo con una esquina tapada; el ArUco movido se descarta con aviso. Calibrar cámara en la app (focal y lente con 8–10 fotos del cuadro) y etiquetas para imprimir (`medicion/etiquetas.html`). Pruebas: 16 (con lente k1 = −0.12: de 7–16 mm sin calibrar a 1–3 mm calibrada).
+- [ ] Imprimir y medir las etiquetas; armar la estación; pasar a Ajustes las medidas reales (poste y "X"). Calibrar la cámara de cada PDA.
 - [ ] Instalar en el PDA y hacer 5 paquetes de práctica: tiempo de proceso y lectura de los ArUco con fotos reales.
 - [ ] Prueba de 50 paquetes con medida a mano y exportar el `.zip`.
-- [ ] Decidir con los números: integrar a la recepción, calibrar el lente, o el láser para la altura.
+- [ ] Decidir con los números: integrar a la recepción, opencv.js si el detector falla, o el láser para la altura.
 
 Cambio al diseño del 11/12, encontrado con las escenas sintéticas: la foto de lado va **a unos 20° hacia abajo** (no 10–15°) y en horizontal; si no, la tapa de la caja no entra en la foto. Con 5 ArUco del poste basta.

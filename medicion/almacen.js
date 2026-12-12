@@ -41,7 +41,7 @@
     'fecha', 'paquete', 'tipo', 'largo_cm', 'ancho_cm', 'alto_cm', 'tamano', 'confiable_largo_ancho', 'confiable_alto',
     'mano_largo_cm', 'mano_ancho_cm', 'mano_alto_cm', 'dif_largo_cm', 'dif_ancho_cm', 'dif_alto_cm',
     'motivos', 'foto_arriba', 'foto_lado', 'error_esquinas_mm', 'error_poste_px', 'focal_relativa',
-    'altura_pda_arriba_mm', 'altura_pda_lado_mm', 'inclinacion_arriba', 'inclinacion_lado', 'contraste_alto', 'version', 'nota'
+    'altura_pda_arriba_mm', 'altura_pda_lado_mm', 'inclinacion_arriba', 'inclinacion_lado', 'contraste_alto', 'arucos_piso', 'lente_corregido', 'version', 'nota'
   ];
 
   function dif(a, b) { return a != null && b != null && a !== '' && b !== '' ? +(a - b).toFixed(1) : ''; }
@@ -59,7 +59,8 @@
       error_esquinas_mm: a.errorEsquinasMm ?? '', error_poste_px: l.errorPostePx ?? '', focal_relativa: l.focalRelativa ?? '',
       altura_pda_arriba_mm: a.alturaCamara ?? '', altura_pda_lado_mm: l.alturaCamara ?? '',
       inclinacion_arriba: a.inclinacion ?? '', inclinacion_lado: l.inclinacion ?? '',
-      contraste_alto: r.altura ? +r.altura.contraste.toFixed(1) : '', version: r.version || '', nota: reg.nota || ''
+      contraste_alto: r.altura ? +r.altura.contraste.toFixed(1) : '',
+      arucos_piso: a.piso ? `${a.piso.length}/${a.pisoTotal}` : '', lente_corregido: a.lente == null ? '' : (a.lente ? 'sí' : 'no'), version: r.version || '', nota: reg.nota || ''
     };
   }
 

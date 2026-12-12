@@ -1,6 +1,8 @@
 // Medición de un paquete con dos fotos del PDA en la estación (cuadro verde con ArUco y poste con ArUco).
 //
-// Foto de arriba: los ArUco ID 0–3 de las esquinas dan la homografía piso→foto y la postura de la cámara.
+// Foto de arriba: los ArUco del piso (ID 0–3 en las esquinas y, si se pusieron, los de la orilla: 4–7 a la mitad
+//   de cada lado y 22–29 a un cuarto) dan la homografía piso→foto y la postura de la cámara. Bastan 4 repartidos.
+//   Antes de usar las esquinas de los ArUco se les quita la distorsión del lente (si se calibró la cámara).
 //   La silueta de la caja (lo que no es verde) se lleva al piso y se le saca el rectángulo mínimo.
 //   La cara de arriba está más cerca de la cámara que el piso, así que se ve más grande: se corrige con la altura.
 // Foto de lado: los ArUco ID 11–21 del poste (a alturas conocidas) dan la postura de la cámara y su focal.
@@ -26,13 +28,16 @@
       fueraX: 40,            // del borde del cuadro (derecho o izquierdo) al centro de la cara del poste, hacia afuera (mm)
       fueraY: 20             // del borde del fondo del cuadro a la cara del poste con los ArUco, hacia atrás (mm)
     },
+    piso: { porLado: 3 },    // ArUco extra en cada orilla del cuadro, del mismo tamaño que los de las esquinas:
+                             //   0 = solo las esquinas; 1 = uno a la mitad (ID 4–7); 3 = a la mitad y a un cuarto (ID 4–7 y 22–29)
     marca: { distancia: 500 }, // de la línea del frente del cuadro a la "X" del PDA (mm); en línea con el poste
     altoCamara: 1200,        // altura aproximada del PDA en la foto de lado (solo para empezar el ajuste)
     maxLado: 2000,           // las fotos se reducen a este lado mayor (px) antes de procesar
     resPiso: 2.5,            // mm por píxel del piso rectificado
     aperturaMm: 20,          // quita de la silueta tiras más angostas que 2 × esto (cinta de la cruz)
     verde: { tonoMin: 70, tonoMax: 175, satMin: 0.18, valorMin: 25 },
-    focal: null,             // focal / lado mayor de la foto; se aprende de las fotos de lado (null = no se sabe aún)
+    focal: null,             // focal / lado mayor de la foto; de "Calibrar cámara" o aprendida de las fotos de lado (null = no se sabe)
+    lente: { k1: 0, k2: 0 }, // distorsión del lente (Geo.lente); la da "Calibrar cámara". 0 y 0 = sin corregir
     altoMin: 10, altoMax: 1200, pasoAlto: 2,
     tamanos: { S: 30, M: 60 } // cm del lado mayor: hasta S → S; hasta M → M; más → B
   };
@@ -48,23 +53,100 @@
     return e;
   }
 
+  // ArUco del piso: id → esquina del cuadro negro más cercana al origen (x0, y0), en mm. Todos van dentro del cuadro,
+  // pegados a la orilla. Vuelta al cuadro (vista desde arriba, desde el frente-izquierda):
+  //   0 · 22 · 4 · 23 · 1 (frente) · 24 · 5 · 25 (derecha) · 2 · 26 · 6 · 27 (fondo) · 3 · 28 · 7 · 29 (izquierda).
+  function posicionesPiso(est) {
+    const S = est.cuadro, t = est.esquina, n = (est.piso && +est.piso.porLado) || 0;
+    const a = f => f * S - t / 2, lejos = S - t;
+    const p = { 0: [0, 0], 1: [lejos, 0], 2: [lejos, lejos], 3: [0, lejos] };
+    if (n >= 1) Object.assign(p, { 4: [a(1 / 2), 0], 5: [lejos, a(1 / 2)], 6: [a(1 / 2), lejos], 7: [0, a(1 / 2)] });
+    if (n >= 3) {
+      Object.assign(p, {
+        22: [a(1 / 4), 0], 23: [a(3 / 4), 0], 24: [lejos, a(1 / 4)], 25: [lejos, a(3 / 4)],
+        26: [a(3 / 4), lejos], 27: [a(1 / 4), lejos], 28: [0, a(3 / 4)], 29: [0, a(1 / 4)]
+      });
+    }
+    const out = {};
+    for (const id of Object.keys(p)) out[id] = { x0: p[id][0], y0: p[id][1] };
+    return out;
+  }
+
   // Posiciones fijas en el mundo (mm) que salen de la configuración.
   function geometriaEstacion(est) {
-    const S = est.cuadro, t = est.esquina;
+    const S = est.cuadro;
     const der = est.poste.lado !== 'izquierda';
     const px = der ? S + est.poste.fueraX : -est.poste.fueraX;
     const py = S + est.poste.fueraY;
+    const piso = posicionesPiso(est);
     return {
-      esquinas: {
-        0: { x0: 0, y0: 0 }, 1: { x0: S - t, y0: 0 }, 2: { x0: S - t, y0: S - t }, 3: { x0: 0, y0: S - t }
-      },
+      piso, esquinas: piso, idsPiso: Object.keys(piso).map(Number).sort((a, b) => a - b),
       poste: { x: px, y: py },
       marca: { x: px, y: -est.marca.distancia }
     };
   }
 
+  // Lente de la estación para una foto de ese tamaño.
+  function lenteDe(est, img) {
+    const l = est.lente || {};
+    return Geo.lente(l.k1, l.k2, img.width, img.height);
+  }
+
+  // Copia de los marcadores con las esquinas y el centro sin la distorsión del lente.
+  function corregirMarcadores(lista, len) {
+    if (!len || len.nula) return lista;
+    return lista.map(m => {
+      const esquinas = m.esquinas.map(len.corregir);
+      return Object.assign({}, m, { esquinas, centro: len.corregir(m.centro) });
+    });
+  }
+
+  // Homografía piso→foto con todos los ArUco del piso que se ven. Primero con los centros (no depende de cómo se
+  // giró cada etiqueta), luego con sus 4 esquinas. Un ArUco mal leído o movido (error muy por encima de los demás)
+  // se descarta y se vuelve a calcular, mientras queden 4.
+  function homografiaPiso(piso, g, t) {
+    let usados = piso.slice(), H = null, mundo = [], foto = [], porMarcador = [], descartados = [];
+    for (let vuelta = 0; vuelta < 6; vuelta++) {
+      const H0 = Geo.homografia(usados.map(m => ({ x: g.piso[m.id].x0 + t / 2, y: g.piso[m.id].y0 + t / 2 })), usados.map(m => m.centro));
+      if (!H0) return null;
+      mundo = []; foto = []; porMarcador = [];
+      for (const m of usados) {
+        const wc = esquinasMundo(g, m.id, t);
+        const par = emparejar(wc.map(p => Geo.aplicarH(H0, p)), m.esquinas, m.lado * 0.5);
+        if (!par) continue;
+        porMarcador.push({ id: m.id, desde: mundo.length });
+        wc.forEach((p, i) => { mundo.push(p); foto.push(par[i]); });
+      }
+      H = mundo.length >= 12 ? Geo.homografia(mundo, foto) : H0;
+      if (!H) return null;
+      const Hi = Geo.invertir3(H);
+      const err = porMarcador.map(pm => {
+        let s = 0;
+        for (let k = 0; k < 4; k++) { const q = Geo.aplicarH(Hi, foto[pm.desde + k]), w = mundo[pm.desde + k]; s += (q.x - w.x) ** 2 + (q.y - w.y) ** 2; }
+        return Math.sqrt(s / 4);
+      });
+      const orden = err.slice().sort((a, b) => a - b), mediana = orden[Math.floor(orden.length / 2)] || 0;
+      let peor = 0;
+      err.forEach((e, i) => { if (e > err[peor]) peor = i; });
+      if (usados.length <= 4 || !err.length || err[peor] <= Math.max(8, 4 * mediana)) {
+        return { H, H0, mundo, foto, porMarcador: porMarcador.map((pm, i) => ({ id: pm.id, errorMm: err[i] })), descartados };
+      }
+      const id = porMarcador[peor].id;
+      descartados.push(id);
+      usados = usados.filter(m => m.id !== id);
+    }
+    return { H, mundo, foto, porMarcador: [], descartados };
+  }
+
+  // Qué parte del cuadro abarcan los ArUco vistos (área de su casco / área del cuadro). Con las 4 esquinas, ~0.9.
+  function cobertura(ids, g, est) {
+    const t = est.esquina;
+    const c = Geo.casco(ids.map(id => ({ x: g.piso[id].x0 + t / 2, y: g.piso[id].y0 + t / 2 })));
+    return c.length >= 3 ? Geo.areaPoligono(c) / (est.cuadro * est.cuadro) : 0;
+  }
+
   function esquinasMundo(g, id, t) {
-    const e = g.esquinas[id];
+    const e = g.piso[id];
     return [{ x: e.x0, y: e.y0 }, { x: e.x0 + t, y: e.y0 }, { x: e.x0 + t, y: e.y0 + t }, { x: e.x0, y: e.y0 + t }];
   }
 
@@ -84,8 +166,11 @@
     return lista.map(m => ({ id: m.id, esquinas: m.esquinas.map(c => ({ x: +c.x.toFixed(1), y: +c.y.toFixed(1) })) }));
   }
 
-  // Punto del piso (o a la altura h) en la foto de esa cámara.
-  function aImagen(cam, p, h) { return Geo.proyectar(cam, [p.x, p.y, h || 0]); }
+  // Punto del piso (o a la altura h) en la foto de esa cámara (con la distorsión del lente, si se da).
+  function aImagen(cam, p, h, len) {
+    const q = Geo.proyectar(cam, [p.x, p.y, h || 0]);
+    return len ? len.distorsionar(q) : q;
+  }
 
   function rms(v) { return v.length ? Math.sqrt(v.reduce((s, x) => s + x * x, 0) / v.length) : 0; }
   const grados = r => r * 180 / Math.PI;
@@ -94,36 +179,43 @@
 
   function medirArriba(img, est, opciones) {
     const o = opciones || {};
-    const g = geometriaEstacion(est), t = est.esquina, S = est.cuadro;
-    const marcadores = o.marcadores || Vision.detectarMarcadores(img, { esperados: [0, 1, 2, 3] });
-    const esq = marcadores.filter(m => m.id >= 0 && m.id <= 3);
-    const res = { ok: false, avisos: [], marcadores: marcadores.map(m => m.id), esquinasVistas: esq.map(m => m.id), marcadoresDetalle: detalleMarcadores(marcadores) };
-    if (esq.length < 4) {
-      res.error = `Se ven ${esq.length} de 4 ArUco de las esquinas (${[0, 1, 2, 3].filter(i => !esq.some(m => m.id === i)).map(i => 'falta ' + i).join(', ')}). Toma la foto más alto o más al centro.`;
+    const g = geometriaEstacion(est), t = est.esquina, S = est.cuadro, ids = g.idsPiso;
+    const len = lenteDe(est, img);
+    const crudos = o.marcadores || Vision.detectarMarcadores(img, { esperados: ids });
+    const marcadores = corregirMarcadores(crudos, len);
+    const piso = marcadores.filter(m => g.piso[m.id]);
+    const res = {
+      ok: false, avisos: [], lente: len, marcadores: marcadores.map(m => m.id),
+      pisoVistos: piso.map(m => m.id), pisoTotal: ids.length,
+      esquinasVistas: piso.filter(m => m.id <= 3).map(m => m.id), marcadoresDetalle: detalleMarcadores(crudos)
+    };
+    const faltan = ids.filter(i => !piso.some(m => m.id === i));
+    const cob = cobertura(piso.map(m => m.id), g, est);
+    if (piso.length < 4 || cob < 0.3) {
+      const esquinasFaltan = faltan.filter(i => i <= 3);
+      res.error = `Se ven ${piso.length} de ${ids.length} ArUco del piso` +
+        (esquinasFaltan.length ? ` (faltan las esquinas ${esquinasFaltan.join(', ')})` : '') +
+        '. Hacen falta 4 o más, repartidos alrededor del cuadro: toma la foto más alto o más al centro.';
       return res;
     }
-    // 1) Homografía con los centros (no depende de cómo se pegó cada ArUco) y 2) con las 16 esquinas.
-    const centrosMundo = esq.map(m => ({ x: g.esquinas[m.id].x0 + t / 2, y: g.esquinas[m.id].y0 + t / 2 }));
-    const H0 = Geo.homografia(centrosMundo, esq.map(m => m.centro));
-    if (!H0) { res.error = 'No se pudo ubicar el cuadro (ArUco de las esquinas mal leídos).'; return res; }
-    const mundo = [], foto = [];
-    for (const m of esq) {
-      const wc = esquinasMundo(g, m.id, t);
-      const par = emparejar(wc.map(p => Geo.aplicarH(H0, p)), m.esquinas, m.lado * 0.5);
-      if (!par) continue;
-      wc.forEach((p, i) => { mundo.push(p); foto.push(par[i]); });
-    }
-    const H = mundo.length >= 12 ? Geo.homografia(mundo, foto) : H0;
+    const hp = homografiaPiso(piso, g, t);
+    if (!hp) { res.error = 'No se pudo ubicar el cuadro (ArUco del piso mal leídos).'; return res; }
+    const { H, mundo, foto } = hp;
+    if (hp.descartados.length) res.avisos.push(`ArUco ${hp.descartados.join(', ')} no cuadra${hp.descartados.length > 1 ? 'n' : ''} con los demás: revisa que no se haya movido.`);
     const Hi = Geo.invertir3(H);
     const errPx = mundo.map((p, i) => { const q = Geo.aplicarH(H, p); return Math.hypot(q.x - foto[i].x, q.y - foto[i].y); });
     const errMm = foto.map((p, i) => { const q = Geo.aplicarH(Hi, p); return Math.hypot(q.x - mundo[i].x, q.y - mundo[i].y); });
     res.H = H;
+    res.pisoUsados = hp.porMarcador.map(m => m.id);
+    res.descartados = hp.descartados;
     res.errorEsquinasPx = rms(errPx);
     res.errorEsquinasMm = rms(errMm);
+    // Error que dejaría la homografía en las orillas: si es grande y el lente no se ha calibrado, conviene calibrarlo.
+    if (len.nula && res.errorEsquinasMm > 2 && hp.porMarcador.length >= 8) res.avisos.push('Los ArUco del piso no cuadran en línea recta: calibra la cámara (Ajustes → Calibrar cámara).');
 
     // Cámara: focal aprendida de las fotos de lado; si no hay, la de la homografía (solo si la foto está inclinada).
     const lado = Math.max(img.width, img.height), cx = (img.width - 1) / 2, cy = (img.height - 1) / 2;
-    let f = o.focal || (est.focal ? est.focal * lado : null), origenFocal = o.focal ? 'foto de lado' : (est.focal ? 'ajustes' : null);
+    let f = o.focal || (est.focal ? est.focal * lado : null), origenFocal = o.focal ? 'foto de lado' : (est.focal ? (len.nula ? 'ajustes' : 'calibración') : null);
     if (!f) {
       const fh = Geo.focalDesdeH(H, cx, cy);
       if (fh && fh > 0.4 * lado && fh < 2 * lado) { f = fh; origenFocal = 'foto de arriba'; }
@@ -138,14 +230,14 @@
 
     // Piso rectificado y silueta de la caja.
     const r = est.resPiso;
-    const rect = Vision.rectificar(img, H, 0, 0, S, S, r, Geo);
-    const m = t + 25, borde = 15;
-    const excluir = [
-      { x0: -1, y0: -1, x1: m, y1: m }, { x0: S - m, y0: -1, x1: S + 1, y1: m },
-      { x0: S - m, y0: S - m, x1: S + 1, y1: S + 1 }, { x0: -1, y0: S - m, x1: m, y1: S + 1 },
+    const rect = Vision.rectificar(img, len.nula ? H : q => len.distorsionar(Geo.aplicarH(H, q)), 0, 0, S, S, r, Geo);
+    const borde = 15;
+    // Fuera de la silueta: los ArUco del piso con 25 mm de etiqueta alrededor y una tira de 15 mm en las orillas.
+    const zonas = ids.map(id => ({ x0: g.piso[id].x0 - 25, y0: g.piso[id].y0 - 25, x1: g.piso[id].x0 + t + 25, y1: g.piso[id].y0 + t + 25 }));
+    const excluir = zonas.concat([
       { x0: -1, y0: -1, x1: borde, y1: S + 1 }, { x0: S - borde, y0: -1, x1: S + 1, y1: S + 1 },
       { x0: -1, y0: -1, x1: S + 1, y1: borde }, { x0: -1, y0: S - borde, x1: S + 1, y1: S + 1 }
-    ];
+    ]);
     let mask = Vision.mascaraCaja(rect, est.verde, excluir);
     const ra = Math.max(1, Math.round(est.aperturaMm / r));
     mask = Vision.abrir(mask, rect.width, rect.height, ra);
@@ -164,7 +256,7 @@
     res.silueta = {
       casco: hull, angulo: mr.angulo, u: ext.u, v: ext.v, uCasco: mr.u, vCasco: mr.v,
       area: comp.n * r * r, rectangularidad: Math.min(1, (comp.n * r * r) / areaRect),
-      tocaBorde: bordeTocado(hull, S, m, borde)
+      tocaBorde: bordeTocado(hull, S, zonas, borde)
     };
     if (res.silueta.tocaBorde) res.avisos.push('El paquete toca la orilla del cuadro o un ArUco: ponlo en el centro.');
     res.ok = true;
@@ -200,10 +292,10 @@
     return { u: perfil('u', mr.u), v: perfil('v', mr.v) };
   }
 
-  function bordeTocado(hull, S, m, borde) {
+  function bordeTocado(hull, S, zonas, borde) {
     const tol = borde + 6;
     return hull.some(p => p.x < tol || p.y < tol || p.x > S - tol || p.y > S - tol ||
-      ((p.x < m + 6 || p.x > S - m - 6) && (p.y < m + 6 || p.y > S - m - 6)));
+      zonas.some(z => p.x > z.x0 - 6 && p.x < z.x1 + 6 && p.y > z.y0 - 6 && p.y < z.y1 + 6));
   }
 
   // Huella real (en el piso) para una altura h: la silueta vista desde arriba es la unión de la huella y de la cara
@@ -229,9 +321,11 @@
     const g = geometriaEstacion(est), P = est.poste, s = P.tam;
     const esperados = [];
     for (let id = P.idMin; id <= P.idMax; id++) esperados.push(id);
-    const marcadores = o.marcadores || Vision.detectarMarcadores(img, { esperados });
+    const len = lenteDe(est, img);
+    const crudos = o.marcadores || Vision.detectarMarcadores(img, { esperados });
+    const marcadores = corregirMarcadores(crudos, len);
     const poste = marcadores.filter(m => m.id >= P.idMin && m.id <= P.idMax);
-    const res = { ok: false, avisos: [], marcadores: marcadores.map(m => m.id), posteVistos: poste.map(m => m.id), marcadoresDetalle: detalleMarcadores(marcadores) };
+    const res = { ok: false, avisos: [], lente: len, marcadores: marcadores.map(m => m.id), posteVistos: poste.map(m => m.id), marcadoresDetalle: detalleMarcadores(crudos) };
     if (poste.length < 3) {
       res.error = `Se ven ${poste.length} ArUco del poste (hacen falta 3 o más). Toma la foto desde la marca, que se vea el poste completo.`;
       return res;
@@ -293,8 +387,8 @@
     let fit = Geo.ajustar(residuos(false), p, { iter: 80 });
     p = fit.p;
 
-    // Si se ven ArUco del piso (ID 0–3), se agregan y se deja libre la posición del PDA (si hay 2 o más).
-    const piso = marcadores.filter(m => m.id >= 0 && m.id <= 3);
+    // Si se ven ArUco del piso, se agregan y se deja libre la posición del PDA (si hay 2 o más).
+    const piso = marcadores.filter(m => g.piso[m.id] && (m.id < P.idMin || m.id > P.idMax));
     if (piso.length) {
       const cam = armar(p, false);
       for (const m of piso) {
@@ -302,15 +396,31 @@
         const prev = wc.map(X => Geo.proyectar(cam, X));
         if (prev.some(q => !q)) continue;
         const par = emparejar(prev, m.esquinas, m.lado * 0.6);
-        if (par) wc.forEach((X, i) => puntosPiso.push({ X, p: par[i] }));
+        if (par) wc.forEach((X, i) => puntosPiso.push({ X, p: par[i], id: m.id }));
       }
-      if (puntosPiso.length) {
+      // Un ArUco del piso movido descompone la postura: se quita el que no cuadre con los demás y se repite.
+      res.pisoDescartados = [];
+      let aceptado = false;
+      for (let vuelta = 0; vuelta < 3 && puntosPiso.length; vuelta++) {
         const libre = puntosPiso.length >= 8;
         const p1 = libre ? p.concat([g.marca.x, g.marca.y]) : p;
         const fit2 = Geo.ajustar(residuos(libre), p1, { iter: 80 });
-        if (Math.sqrt(fit2.costo / fit2.r.length) < 4) { fit = fit2; p = fit2.p; res.posicionLibre = libre; }
-        else puntosPiso = [];
+        const n0 = mundo.length, err = {};
+        puntosPiso.forEach((q, i) => { const k = 2 * (n0 + i); (err[q.id] = err[q.id] || []).push(Math.hypot(fit2.r[k], fit2.r[k + 1])); });
+        const porId = Object.keys(err).map(id => ({ id: +id, e: rms(err[id]) }));
+        const todos = []; for (let i = 0; i < fit2.r.length; i += 2) todos.push(Math.hypot(fit2.r[i], fit2.r[i + 1]));
+        const orden = todos.slice().sort((x, y) => x - y), mediana = orden[Math.floor(orden.length / 2)];
+        const peor = porId.reduce((x, y) => (y.e > x.e ? y : x));
+        if (peor.e > Math.max(3, 4 * mediana)) {
+          res.pisoDescartados.push(peor.id);
+          puntosPiso = puntosPiso.filter(q => q.id !== peor.id);
+          continue;
+        }
+        if (rms(todos) < 4) { fit = fit2; p = fit2.p; res.posicionLibre = libre; aceptado = true; }
+        break;
       }
+      if (!aceptado) puntosPiso = [];
+      if (res.pisoDescartados.length) res.avisos.push(`ArUco ${res.pisoDescartados.join(', ')} del piso no cuadra con el poste: revisa que no se haya movido.`);
     }
     const cam = armar(p, !!res.posicionLibre);
     const errores = [];
@@ -333,7 +443,8 @@
   // Busca la altura cuya cara de arriba (con su huella corregida) cae sobre bordes de la foto de lado.
   // Solo cuentan las orillas de la cara de arriba que dan la espalda a la cámara: son silueta contra el fondo
   // y, con una altura demasiado baja, caen sobre la propia caja (sin borde), así que no confunden con la base.
-  function alturaDesdeLado(G, camLado, arriba, est) {
+  function alturaDesdeLado(G, camLado, arriba, est, len) {
+    const mapa = len && !len.nula ? len.distorsionar : null;
     const curva = [];
     const hMax = Math.min(est.altoMax, camLado.C[2] - 40);
     for (let h = est.altoMin; h <= hMax; h += est.pasoAlto) {
@@ -347,7 +458,7 @@
         if (nx * (mx - camLado.C[0]) + ny * (my - camLado.C[1]) <= 0) continue; // orilla que mira a la cámara
         const pa = Geo.proyectar(camLado, [a.x, a.y, h]), pb = Geo.proyectar(camLado, [b.x, b.y, h]);
         if (!pa || !pb) continue;
-        const v = Vision.bordeEnSegmento(G, pa, pb);
+        const v = Vision.bordeEnSegmento(G, pa, pb, mapa);
         if (v == null) continue;
         suma += v; n++;
       }
@@ -404,7 +515,7 @@
     let alto = null;
     if (lado && lado.ok) {
       const G = Vision.gradientes(imgLado);
-      alto = alturaDesdeLado(G, lado.camara, arriba, est);
+      alto = alturaDesdeLado(G, lado.camara, arriba, est, lado.lente);
     }
     const h = alto && alto.ok ? alto.h : 0;
     const hu = huella(arriba, h);
@@ -418,7 +529,7 @@
 
     // ¿Confiable?
     const motivosLA = [], motivosAlto = [];
-    if (arriba.errorEsquinasMm > 3) motivosLA.push('esquinas del cuadro con error de ' + arriba.errorEsquinasMm.toFixed(1) + ' mm');
+    if (arriba.errorEsquinasMm > 3) motivosLA.push('ArUco del piso con error de ' + arriba.errorEsquinasMm.toFixed(1) + ' mm');
     if (arriba.silueta.tocaBorde) motivosLA.push('el paquete toca la orilla');
     if (arriba.silueta.rectangularidad < 0.85) motivosLA.push('no es rectangular (bolsa o forma irregular)');
     if (arriba.inclinacion > 20) motivosLA.push('foto de arriba inclinada');
@@ -436,14 +547,15 @@
 
     // Para dibujar en las fotos.
     const dibujo = { arriba: {}, lado: {} };
-    const H = arriba.H;
-    dibujo.arriba.huella = hu.esquinas.map(p => Geo.proyectar(arriba.camara, [p.x, p.y, 0]) || Geo.aplicarH(H, p));
-    dibujo.arriba.tapa = hu.esquinas.map(p => Geo.proyectar(arriba.camara, [p.x, p.y, h]));
+    const H = arriba.H, la = arriba.lente;
+    dibujo.arriba.huella = hu.esquinas.map(p => aImagen(arriba.camara, p, 0, la) || la.distorsionar(Geo.aplicarH(H, p)));
+    dibujo.arriba.tapa = hu.esquinas.map(p => aImagen(arriba.camara, p, h, la));
     if (lado && lado.ok) {
-      dibujo.lado.base = hu.esquinas.map(p => Geo.proyectar(lado.camara, [p.x, p.y, 0]));
-      dibujo.lado.tapa = hu.esquinas.map(p => Geo.proyectar(lado.camara, [p.x, p.y, h]));
+      const ll = lado.lente;
+      dibujo.lado.base = hu.esquinas.map(p => aImagen(lado.camara, p, 0, ll));
+      dibujo.lado.tapa = hu.esquinas.map(p => aImagen(lado.camara, p, h, ll));
       const g = geometriaEstacion(est);
-      dibujo.lado.poste = [Geo.proyectar(lado.camara, [g.poste.x, g.poste.y, 0]), Geo.proyectar(lado.camara, [g.poste.x, g.poste.y, (est.poste.idMax - 10) * est.poste.paso])];
+      dibujo.lado.poste = [aImagen(lado.camara, g.poste, 0, ll), aImagen(lado.camara, g.poste, (est.poste.idMax - 10) * est.poste.paso, ll)];
     }
     out.dibujo = dibujo;
     out.marcadores = { arriba: arriba.marcadoresDetalle, lado: lado ? lado.marcadoresDetalle : null };
@@ -454,7 +566,8 @@
 
   function resumenArriba(a) {
     return {
-      ok: a.ok, error: a.error || null, esquinas: a.esquinasVistas,
+      ok: a.ok, error: a.error || null, esquinas: a.esquinasVistas, piso: a.pisoVistos, pisoTotal: a.pisoTotal,
+      descartados: a.descartados && a.descartados.length ? a.descartados : undefined, lente: a.lente && !a.lente.nula,
       errorEsquinasMm: a.errorEsquinasMm != null ? +a.errorEsquinasMm.toFixed(2) : null,
       inclinacion: a.inclinacion != null ? +a.inclinacion.toFixed(1) : null,
       alturaCamara: a.alturaCamara != null ? Math.round(a.alturaCamara) : null,
@@ -474,8 +587,11 @@
     };
   }
 
-  const VERSION = 'medicion-1.0.0';
-  const Medir = { VERSION, ESTACION, estacion, geometriaEstacion, medirArriba, huella, calibrarLado, alturaDesdeLado, medir, tamano, aImagen };
+  const VERSION = 'medicion-1.1.0';
+  const Medir = {
+    VERSION, ESTACION, estacion, geometriaEstacion, posicionesPiso, lenteDe, corregirMarcadores, homografiaPiso, cobertura,
+    medirArriba, huella, calibrarLado, alturaDesdeLado, medir, tamano, aImagen
+  };
   if (esNode) module.exports = Medir;
   else raiz.Medir = Medir;
 })(this);

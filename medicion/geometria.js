@@ -189,6 +189,52 @@
     return cand.reduce((s, v) => s + v, 0) / cand.length;
   }
 
+
+  // Giro de un vector de rotación w (eje × ángulo en radianes), fórmula de Rodrigues. Sirve para ajustar posturas
+  // sin el bloqueo de ángulos que tienen rumbo/inclinación/alabeo cuando la foto mira recto hacia abajo.
+  function rodrigues(w) {
+    const t = norma(w);
+    if (t < 1e-12) return [[1, -w[2], w[1]], [w[2], 1, -w[0]], [-w[1], w[0], 1]];
+    const k = [w[0] / t, w[1] / t, w[2] / t], c = Math.cos(t), s = Math.sin(t), v = 1 - c;
+    return [
+      [c + k[0] * k[0] * v, k[0] * k[1] * v - k[2] * s, k[0] * k[2] * v + k[1] * s],
+      [k[1] * k[0] * v + k[2] * s, c + k[1] * k[1] * v, k[1] * k[2] * v - k[0] * s],
+      [k[2] * k[0] * v - k[1] * s, k[2] * k[1] * v + k[0] * s, c + k[2] * k[2] * v]
+    ];
+  }
+
+  // ---------- Lente (distorsión radial) ----------
+  // Modelo: el punto ideal (sin lente) a distancia r del centro de la foto, con r medido en "lados mayores"
+  // (r = distancia en px / lado mayor), se ve en r·(1 + k1·r² + k2·r⁴). k1 < 0 es el barril típico de los celulares.
+  // Medirlo así (y no en focales, como OpenCV) hace que no dependa de la focal ni del tamaño de proceso de la foto.
+  // Para pasar valores de OpenCV: k1 = k1cv·(lado/fx)², k2 = k2cv·(lado/fx)⁴.
+  function lente(k1, k2, ancho, alto) {
+    k1 = +k1 || 0; k2 = +k2 || 0;
+    const L = Math.max(ancho, alto), cx = (ancho - 1) / 2, cy = (alto - 1) / 2;
+    const nula = !k1 && !k2;
+    const factor = r2 => 1 + k1 * r2 + k2 * r2 * r2;
+    // Ideal → foto.
+    function distorsionar(p) {
+      if (nula || !p) return p;
+      const x = (p.x - cx) / L, y = (p.y - cy) / L, f = factor(x * x + y * y);
+      return { x: cx + L * x * f, y: cy + L * y * f };
+    }
+    // Foto → ideal (inverso por iteración de punto fijo; converge en pocas vueltas para la distorsión de un celular).
+    function corregir(p) {
+      if (nula || !p) return p;
+      const xd = (p.x - cx) / L, yd = (p.y - cy) / L;
+      let x = xd, y = yd;
+      for (let i = 0; i < 20; i++) {
+        const f = factor(x * x + y * y);
+        const nx = xd / f, ny = yd / f;
+        if (Math.abs(nx - x) + Math.abs(ny - y) < 1e-10) { x = nx; y = ny; break; }
+        x = nx; y = ny;
+      }
+      return { x: cx + L * x, y: cy + L * y };
+    }
+    return { k1, k2, nula, distorsionar, corregir };
+  }
+
   // ---------- Mínimos cuadrados no lineales (Levenberg–Marquardt con jacobiano numérico) ----------
 
   function ajustar(residuos, p0, opciones) {
@@ -217,7 +263,7 @@
         }
       }
       let mejoro = false;
-      for (let intento = 0; intento < 8; intento++) {
+      for (let intento = 0; intento < 20; intento++) { // hasta λ×10²⁰: problemas mal condicionados (calibración)
         const A = JtJ.map((f, i) => f.map((v, j) => (i === j ? v * (1 + lambda) + 1e-12 : v)));
         const dp = resolver(A, Jtr.map(v => -v));
         if (!dp) { lambda *= 10; continue; }
@@ -290,7 +336,7 @@
 
   const Geo = {
     resolver, minimosCuadrados, mul3, mulV, trasponer, invertir3, norma, cruz, punto,
-    homografia, aplicarH, proyectar, rayo, rotacion, angulos, camaraDesdeH, focalDesdeH, ajustar,
+    homografia, aplicarH, proyectar, rayo, rotacion, angulos, camaraDesdeH, focalDesdeH, ajustar, rodrigues, lente,
     casco, areaPoligono, rectanguloMinimo, extensiones, desdeUV
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Geo;
