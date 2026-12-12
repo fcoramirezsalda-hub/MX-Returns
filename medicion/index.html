@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MedicionMX · prueba de medición</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--txt:#1c1f24;--sub:#5d6573;--line:#d9dde3;--pri:#1f5fbf;--ok:#1e8e3e;--okbg:#e6f4ea;--warn:#b26a00;--warnbg:#fff4e0;--err:#c5221f;--errbg:#fce8e6;}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--txt);font-size:16px}
+header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--pri);color:#fff;position:sticky;top:0;z-index:5;gap:8px}
+header b{font-size:17px}
+header small{opacity:.8;font-size:12px;display:block}
+header nav{display:flex;gap:6px}
+header nav button{background:rgba(255,255,255,.18);border:0;color:#fff;border-radius:16px;padding:7px 11px;font-size:14px}
+header nav button.on{background:#fff;color:var(--pri);font-weight:bold}
+main{padding:10px 12px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+.card.ok{border-color:var(--ok)}.card.warn{border-color:var(--warn)}.card.err{border-color:var(--err)}
+.lbl{font-size:12px;color:var(--sub);text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px;display:flex;justify-content:space-between}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.seg button{border:2px solid var(--line);background:#fff;border-radius:8px;padding:10px 4px;font-size:15px;font-weight:bold;color:var(--txt)}
+.seg button.on{border-color:var(--pri);background:#e8f0fe;color:var(--pri)}
+input[type=text],input[type=number],input:not([type]){width:100%;font-size:18px;padding:10px;border:2px solid var(--line);border-radius:8px;outline:none}
+input:focus{border-color:var(--pri)}
+#paquete{font-family:monospace;font-size:20px;border-width:3px;border-color:var(--pri)}
+.btn{border:0;border-radius:8px;padding:12px 14px;font-weight:bold;font-size:16px;color:#fff;background:var(--pri);width:100%}
+.btn.ok{background:var(--ok)}.btn.err{background:var(--err)}.btn.gray{background:#6b7280}.btn.lite{background:#fff;color:var(--pri);border:2px solid var(--pri)}
+.btn:disabled{opacity:.45}
+.fila{display:flex;gap:8px;align-items:center}
+.fila>*{flex:1}
+.foto{position:relative;margin-top:8px;display:none}
+.foto canvas{width:100%;height:auto;border-radius:8px;display:block;background:#000}
+.estado{font-size:14px;margin-top:6px;line-height:1.35}
+.estado.ok{color:var(--ok)}.estado.warn{color:var(--warn)}.estado.err{color:var(--err)}
+.guia{font-size:13px;color:var(--sub);margin:4px 0 8px;line-height:1.35}
+.medidas{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;margin:6px 0}
+.medidas div{background:#f1f3f6;border-radius:8px;padding:8px 2px}
+.medidas b{display:block;font-size:24px}
+.medidas span{font-size:12px;color:var(--sub)}
+.medidas .no{background:var(--warnbg)}
+.medidas .no b{color:var(--warn)}
+.chip{display:inline-block;border-radius:12px;padding:3px 9px;font-size:13px;font-weight:bold;background:#e8f0fe;color:var(--pri);margin:2px 4px 2px 0}
+.chip.ok{background:var(--okbg);color:var(--ok)}.chip.warn{background:var(--warnbg);color:var(--warn)}.chip.err{background:var(--errbg);color:var(--err)}
+.mano{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.mano label{font-size:12px;color:var(--sub)}
+.dif{font-size:13px;margin-top:4px;min-height:1em}
+.det{font-size:12px;color:var(--sub);margin-top:6px;word-break:break-word}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{border-bottom:1px solid var(--line);padding:5px 3px;text-align:right}
+td:first-child,th:first-child{text-align:left}
+tr.sel{background:#e8f0fe}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center}
+.stats div{background:#f1f3f6;border-radius:8px;padding:8px 2px}
+.stats b{display:block;font-size:20px}
+.stats span{font-size:12px;color:var(--sub)}
+.aj{display:grid;grid-template-columns:1fr 110px;gap:6px 8px;align-items:center}
+.aj label{font-size:14px}
+.aj small{grid-column:1/3;color:var(--sub);font-size:12px;margin-top:-4px}
+.aj input{font-size:16px;padding:8px}
+#espera{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:50;color:#fff;font-size:18px;flex-direction:column;gap:12px}
+#espera .rueda{width:42px;height:42px;border:5px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:g 1s linear infinite}
+@keyframes g{to{transform:rotate(360deg)}}
+#aviso{position:fixed;left:12px;right:12px;bottom:14px;background:#1c1f24;color:#fff;padding:12px;border-radius:10px;display:none;z-index:60;font-size:15px}
+.oculto{display:none}
+</style>
+</head>
+<body>
+<header>
+  <div><b>MedicionMX</b><small>Prueba de medición · <span id="ver"></span></small></div>
+  <nav>
+    <button id="tMedir" class="on" onclick="App.vista('medir')">Medir</button>
+    <button id="tLista" onclick="App.vista('lista')">Prueba</button>
+    <button id="tAjustes" onclick="App.vista('ajustes')">⚙️</button>
+  </nav>
+</header>
+
+<main>
+<!-- ======== Medir ======== -->
+<section id="vMedir">
+  <div class="card">
+    <p class="lbl">1. Paquete</p>
+    <input id="paquete" placeholder="Escanea o escribe R-000123 o la guía" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <div class="seg" id="tipo" style="margin-top:8px">
+      <button data-v="caja" class="on">Caja</button><button data-v="bolsa">Bolsa</button><button data-v="sobre">Sobre</button>
+    </div>
+  </div>
+
+  <div class="card" id="cArriba">
+    <p class="lbl"><span>2. Foto de arriba</span><span id="nArriba"></span></p>
+    <p class="guia">Caja sobre la cruz del centro. Párate junto al cuadro y toma la foto <b>lo más recto hacia abajo</b> posible, a 1.5–2 m, con los <b>4 ArUco de las esquinas</b> dentro. Sin sombras fuertes encima.</p>
+    <button class="btn" id="bArriba" onclick="App.tomar('arriba')">📷 Tomar foto de arriba</button>
+    <div class="foto" id="fArriba"><canvas id="cvArriba"></canvas></div>
+    <div class="estado" id="eArriba"></div>
+  </div>
+
+  <div class="card" id="cLado">
+    <p class="lbl"><span>3. Foto de lado</span><span id="nLado"></span></p>
+    <p class="guia">Párate en la <b>"X" del PDA</b>, con el PDA a la altura del pecho (unos 1.2 m), en horizontal y apuntando un poco hacia abajo (unos 20°), entre la caja y el poste. Que se vean <b>la tapa completa de la caja</b> y el poste (por lo menos 5 ArUco).</p>
+    <button class="btn" id="bLado" onclick="App.tomar('lado')">📷 Tomar foto de lado</button>
+    <div class="foto" id="fLado"><canvas id="cvLado"></canvas></div>
+    <div class="estado" id="eLado"></div>
+  </div>
+
+  <div class="card" id="cRes">
+    <p class="lbl"><span>4. Medidas calculadas</span><span id="tam"></span></p>
+    <div class="medidas" id="medidas">
+      <div><b>—</b><span>largo cm</span></div><div><b>—</b><span>ancho cm</span></div><div><b>—</b><span>alto cm</span></div>
+    </div>
+    <div id="confia"></div>
+    <div class="det" id="detalle"></div>
+  </div>
+
+  <div class="card">
+    <p class="lbl">5. Medida a mano (flexómetro)</p>
+    <p class="guia">Largo y ancho de la base (el largo es el lado más largo) y alto de piso a tapa, como quedó en el cuadro. En cm, con un decimal si se puede.</p>
+    <div class="mano">
+      <div><label>Largo</label><input id="mLargo" type="number" inputmode="decimal" step="0.1" min="0"></div>
+      <div><label>Ancho</label><input id="mAncho" type="number" inputmode="decimal" step="0.1" min="0"></div>
+      <div><label>Alto</label><input id="mAlto" type="number" inputmode="decimal" step="0.1" min="0"></div>
+    </div>
+    <div class="dif" id="dif"></div>
+    <input id="nota" placeholder="Nota (opcional): bolsa floja, etiqueta brillante…" style="margin-top:8px;font-size:15px">
+  </div>
+
+  <div class="fila">
+    <button class="btn gray" onclick="App.nuevo()">Limpiar</button>
+    <button class="btn ok" id="bGuardar" onclick="App.guardar()" disabled>Guardar medición</button>
+  </div>
+</section>
+
+<!-- ======== Prueba (lista) ======== -->
+<section id="vLista" class="oculto">
+  <div class="card">
+    <p class="lbl">Resultado de la prueba (meta: error de 2 cm o menos)</p>
+    <div class="stats" id="stats"></div>
+    <div class="det" id="statsDet"></div>
+  </div>
+  <div class="card">
+    <p class="lbl"><span>Mediciones</span><span id="nLista"></span></p>
+    <div style="overflow-x:auto"><table id="tabla"></table></div>
+  </div>
+  <div class="card" id="verReg" style="display:none"></div>
+  <div class="card">
+    <p class="lbl">Sacar los datos</p>
+    <p class="guia" id="dondeCopia"></p>
+    <button class="btn" onclick="App.exportar()">⬇️ Exportar todo (.zip con CSV y fotos)</button>
+    <button class="btn lite" style="margin-top:8px" onclick="App.exportarCsv()">Solo el CSV</button>
+    <button class="btn err" style="margin-top:16px" onclick="App.borrarTodo()">Borrar todas las mediciones</button>
+  </div>
+</section>
+
+<!-- ======== Ajustes ======== -->
+<section id="vAjustes" class="oculto">
+  <div class="card">
+    <p class="lbl">Estación (medir en el piso y en la impresión)</p>
+    <div class="aj" id="ajustes"></div>
+    <div class="fila" style="margin-top:12px">
+      <button class="btn gray" onclick="App.restablecer()">Valores de fábrica</button>
+      <button class="btn ok" onclick="App.guardarAjustes()">Guardar ajustes</button>
+    </div>
+  </div>
+  <div class="card">
+    <p class="lbl">Cámara del PDA</p>
+    <div class="det" id="focalInfo"></div>
+    <button class="btn lite" style="margin-top:8px" onclick="App.olvidarFocal()">Olvidar la focal aprendida</button>
+  </div>
+  <div class="card">
+    <p class="lbl">Acerca de</p>
+    <div class="det">Calcula en el PDA, sin internet: lee los ArUco (DICT_4X4_50) con js-aruco2, corrige la perspectiva con la foto de arriba y saca la altura con el poste.
+    Las mediciones se guardan en este teléfono y, en el APK, también en <span id="dondeCopia2"></span>. Ver <i>docs/MEDICION.md</i> en el repositorio.</div>
+  </div>
+</section>
+</main>
+
+<div id="espera"><div class="rueda"></div><div id="esperaTxt">Procesando…</div></div>
+<div id="aviso"></div>
+<input type="file" id="archivo" accept="image/*" capture="environment" style="display:none">
+
+<script src="lib/aruco/cv.js"></script>
+<script src="lib/aruco/aruco.js"></script>
+<script src="lib/aruco/aruco_4x4_1000.js"></script>
+<script src="geometria.js"></script>
+<script src="vision.js"></script>
+<script src="medir.js"></script>
+<script src="servicio.js"></script>
+<script src="almacen.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+# Compila el APK MedicionMX (prueba de medición de paquetes con fotos y ArUco) y lo deja para descargar en la pestaña Actions.
+# Es una app aparte de RetornosMX: no toca la hoja ni la recepción.
+name: APK MedicionMX
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, app-recepcion]
+    paths:
+      - 'medicion/**'
+      - 'medicion-app/**'
+      - '.github/workflows/apk-medicion.yml'
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Pruebas del cálculo
+        run: node --test tests/medicion.test.js
+      - name: Compilar
+        working-directory: medicion-app
+        run: |
+          npm ci
+          npm run apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk MedicionMX.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MedicionMX-apk
+          path: medicion-app/MedicionMX.apk

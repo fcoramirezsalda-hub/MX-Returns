@@ -15,6 +15,10 @@ El plan de trabajo está en [`docs/BLOQUES.md`](docs/BLOQUES.md) y las reglas de
 | `npm run demo` | App completa en http://localhost:8123 con datos inventados. `/hoja` muestra lo guardado. |
 | `npm run pagina` | Genera `index.html` (raíz) desde `apps-script/Index.html`. |
 | `npm run test:pantalla` | Flujo en un teléfono simulado. Antes: `npm install` y `npx playwright install chromium`. |
+| `npm run test:medicion` | Pruebas del cálculo de medidas con escenas sintéticas (sin instalar nada). |
+| `npm run test:medicion-pantalla` | La app de medición en un teléfono simulado. |
+| `npm run medicion:demo` | App de medición en http://localhost:8124 con dos fotos sintéticas. |
+| `npm run medicion:analizar -- archivo.zip` | Vuelve a calcular en la PC las mediciones exportadas del PDA. |
 
 ## Publicar
 
@@ -50,3 +54,7 @@ La carpeta `android-app/` hace el APK con Capacitor: lleva la misma pantalla y r
 - Configurar: al abrir sale "Conectar con la hoja"; leer con el láser el QR de configuración.
 - Lector: en Scan Tools se puede dejar **Inputbox Mode** o usar **Broadcast** con la acción `scan.rcv.message` (la app la escucha mientras está abierta).
 - Al cambiar `apps-script/Index.html` hay que volver a compilar el APK.
+
+## Medición de paquetes (MedicionMX, prueba)
+
+App aparte para medir paquetes con dos fotos en la estación del cuadro verde con ArUco. No toca la hoja ni la recepción. Instalación, armado de la estación y prueba de 50 paquetes: [`docs/MEDICION.md`](docs/MEDICION.md). Decisión: [`docs/adr/ADR-003-medicion-con-fotos.md`](docs/adr/ADR-003-medicion-con-fotos.md).

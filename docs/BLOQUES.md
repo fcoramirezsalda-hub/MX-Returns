@@ -219,3 +219,22 @@ Pedido de Francisco: optimizar el código y depurar la data vieja que no usa el 
 - [x] `Código.gs` publicado (10/12/2026), igual al repositorio. El `Index.html` de Apps Script quedó en la versión del Bloque 10 (solo se usa al abrir la URL `/exec` directo); el APK 1.0.2 tampoco trae los dos cambios de pantalla: el duplicado se marca al subir.
 - [ ] Sin cambiar: la subida sigue leyendo las 22 columnas de Registro dentro del bloqueo, porque el reintento las necesita para responder. Revisar cuando Registro pase de ~20 000 filas.
 
+
+## Bloque 11. Medición de paquetes con fotos (prueba, Fase 1)
+
+**Estado:** En curso (12/12/2026). Código y APK listos; falta armar la estación y hacer la prueba en el PDA.
+
+Pedido de Francisco (sesión del 11/12/2026): medir los paquetes con dos fotos del PDA en el cuadro verde con ArUco, sin hardware extra. Hay que instalarlo en los PDA y hacer una prueba de 50 paquetes, con una meta de 2 cm de error. Decisión y diseño en `docs/adr/ADR-003-medicion-con-fotos.md`. Uso en `docs/MEDICION.md`.
+
+- [x] Cálculo en el PDA, en JS puro (`medicion/`). ArUco `DICT_4X4_50` con js-aruco2, revisado contra OpenCV: mismos ID. Corrección de la perspectiva con la altura, que sale de la foto de lado. Pruebas: `npm run test:medicion` (11, con escenas sintéticas; error de 1–7 mm).
+- [x] Tamaños configurables (esquinas 90 mm, poste 60 mm, posición del poste y de la "X", verde del piso, B/M/S) en Ajustes, sin un APK nuevo.
+- [x] Salida por paquete: largo, ancho, alto, tamaño B/M/S, si cada medida es confiable y por qué, y las dos fotos guardadas.
+- [x] Pantalla de prueba: láser o teclado para el R-xxxxxx, fotos con lo detectado dibujado encima, medida a mano con la diferencia, resumen de la prueba (porcentaje ≤ 2 cm, error medio, peor caso) y exportación a `.zip`. Prueba: `npm run test:medicion-pantalla`.
+- [x] APK aparte, **MedicionMX** (`mx.retornos.medicion`, `medicion-app/`): workflow **APK MedicionMX** y `descargas/MedicionMX.apk`. Compilado y revisado (paquete, permisos y pantalla adentro); falta instalarlo en un PDA.
+- [x] `npm run medicion:analizar -- archivo.zip`: vuelve a calcular en la PC con las mismas fotos y saca el error contra la medida a mano.
+- [ ] Imprimir y medir las etiquetas; armar la estación; pasar a Ajustes las medidas reales (poste y "X").
+- [ ] Instalar en el PDA y hacer 5 paquetes de práctica: tiempo de proceso y lectura de los ArUco con fotos reales.
+- [ ] Prueba de 50 paquetes con medida a mano y exportar el `.zip`.
+- [ ] Decidir con los números: integrar a la recepción, calibrar el lente, o el láser para la altura.
+
+Cambio al diseño del 11/12, encontrado con las escenas sintéticas: la foto de lado va **a unos 20° hacia abajo** (no 10–15°) y en horizontal; si no, la tapa de la caja no entra en la foto. Con 5 ArUco del poste basta.

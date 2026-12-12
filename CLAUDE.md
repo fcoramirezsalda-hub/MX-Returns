@@ -21,6 +21,8 @@ El detalle, el estado y los criterios de cada bloque están en `docs/BLOQUES.md`
 - `index.html` (raíz): copia para GitHub Pages. No se edita; se genera con `npm run pagina`.
 - `android-app/`: APK RetornosMX (Capacitor). Copia `apps-script/Index.html` al compilar; `MainActivity.java` pasa las lecturas del láser por Broadcast a `escaneoNativo()`. No lleva la URL `/exec` ni el código.
 - `tests/hoja-simulada.js`: imita Google Sheets en memoria para correr el código real.
+- `medicion/`: app de prueba MedicionMX (Bloque 11, `docs/MEDICION.md`). Mide paquetes con dos fotos y ArUco, en el PDA y en JS puro; el mismo código corre en Node (`tests/medicion.test.js`, `scripts/medicion-analizar.js`). No habla con Apps Script.
+- `medicion-app/`: APK MedicionMX (Capacitor, `mx.retornos.medicion`). Copia `medicion/` al compilar.
 
 ## Comandos
 

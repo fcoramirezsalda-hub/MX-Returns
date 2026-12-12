@@ -10,9 +10,14 @@
     "test": "node --test tests/servidor.test.js && node scripts/pagina.js --revisar",
     "demo": "node scripts/demo.js",
     "pagina": "node scripts/pagina.js",
-    "test:pantalla": "node --test tests/pantalla.test.js tests/arranque.test.js"
+    "test:pantalla": "node --test tests/pantalla.test.js tests/arranque.test.js",
+    "test:medicion": "node --test tests/medicion.test.js",
+    "test:medicion-pantalla": "node --test tests/medicion-pantalla.test.js",
+    "medicion:demo": "node scripts/medicion-demo.js --fotos",
+    "medicion:analizar": "node scripts/medicion-analizar.js"
   },
   "devDependencies": {
-    "playwright": "1.63.0"
+    "playwright": "1.63.0",
+    "jpeg-js": "0.4.4"
   }
 }

@@ -1,0 +1,19 @@
+{
+  "name": "medicionmx-android",
+  "private": true,
+  "description": "App de Android MedicionMX (prueba de medición de paquetes con fotos y ArUco): la pantalla de medicion/ dentro de Capacitor, con el lector de la PDA por Broadcast.",
+  "license": "MIT",
+  "scripts": {
+    "preparar": "node preparar.js && cap sync android",
+    "apk": "npm run preparar && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.3.8",
+    "@capacitor/core": "8.3.8",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/share": "8.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.3.8"
+  }
+}
